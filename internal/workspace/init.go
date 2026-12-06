@@ -1,0 +1,136 @@
+package workspace
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+type InitOptions struct {
+	Name      string
+	Recursive bool
+}
+
+// Init registers repositories in place and preserves existing workspace guidance.
+func Init(ctx context.Context, directory string, options InitOptions) (string, error) {
+	root, err := filepath.Abs(directory)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("workspace path is not a directory: %s", root)
+	}
+	config := Config{Version: configVersion, Name: filepath.Base(root)}
+	if _, err := os.Lstat(filepath.Join(root, "config.toml")); err == nil {
+		config, err = LoadConfig(root)
+		if err != nil {
+			return "", err
+		}
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	if options.Name != "" {
+		config.Name = options.Name
+	}
+	if err := config.validate(); err != nil {
+		return "", fmt.Errorf("%w (use --name to choose a valid workspace name)", err)
+	}
+	discovered, err := discover(ctx, root, options.Recursive)
+	if err != nil {
+		return "", err
+	}
+	known := make(map[string]int)
+	for i, repo := range config.Repositories {
+		known[path.Clean(repo.Path)] = i
+	}
+	for _, repo := range discovered {
+		if i, ok := known[repo.Path]; ok {
+			if config.Repositories[i].URL == "" {
+				config.Repositories[i].URL = repo.URL
+			}
+			continue
+		}
+		known[repo.Path] = len(config.Repositories)
+		config.Repositories = append(config.Repositories, repo)
+	}
+	var created []string
+	for _, name := range []string{"agents", "docs"} {
+		dir := filepath.Join(root, name)
+		added, err := ensureDirectory(dir)
+		if err != nil {
+			for _, dir := range created {
+				_ = os.Remove(dir)
+			}
+			return "", err
+		}
+		if added {
+			created = append(created, dir)
+		}
+	}
+	if err := saveWorkspace(root, config); err != nil {
+		for _, dir := range created {
+			_ = os.Remove(dir)
+		}
+		return "", err
+	}
+	return root, nil
+}
+
+func ensureDirectory(dir string) (bool, error) {
+	if err := os.Mkdir(dir, 0755); err == nil {
+		return true, nil
+	} else if !os.IsExist(err) {
+		return false, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("expected a directory, without a symlink: %s", dir)
+	}
+	return false, nil
+}
+
+func discover(ctx context.Context, root string, recursive bool) ([]Repository, error) {
+	var result []Repository
+	var visit func(string) error
+	visit = func(dir string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" || entry.Name() == "vendor" {
+				continue
+			}
+			candidate := filepath.Join(dir, entry.Name())
+			repo, found, err := inspectRepository(ctx, root, candidate)
+			if err != nil {
+				return err
+			}
+			if found {
+				result = append(result, repo)
+				continue // Do not descend into repositories, including their submodules.
+			}
+			if recursive || candidate == filepath.Join(root, "repositories") {
+				if err := visit(candidate); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	err := visit(root)
+	return result, err
+}

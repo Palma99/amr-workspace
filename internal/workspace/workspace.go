@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"amr-workspace/internal/bootstrap"
 )
 
 var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -20,29 +18,20 @@ func Create(parent, name string) (root string, err error) {
 	if !validName.MatchString(name) {
 		return "", fmt.Errorf("invalid workspace name %q: use letters, digits, dots, underscores or hyphens, starting with a letter or digit", name)
 	}
-	index, err := bootstrap.RenderAgents(name)
-	if err != nil {
-		return "", err
-	}
 	root = filepath.Join(parent, name)
 	if err = os.Mkdir(root, 0755); err != nil {
 		return "", fmt.Errorf("create workspace: %w", err)
 	}
+	createdRoot := root
 	defer func() {
 		if err != nil {
-			_ = os.RemoveAll(root)
+			_ = os.RemoveAll(createdRoot)
 		}
 	}()
-	for _, dir := range []string{"agents", "docs", "repositories"} {
-		if err = os.Mkdir(filepath.Join(root, dir), 0755); err != nil {
-			return root, err
-		}
-	}
-	if err = writeConfig(root, name); err != nil {
+	if err = os.Mkdir(filepath.Join(root, "repositories"), 0755); err != nil {
 		return root, err
 	}
-	err = os.WriteFile(filepath.Join(root, "agents.md"), index, 0644)
-	return root, err
+	return Init(context.Background(), root, InitOptions{Name: name})
 }
 
 // Find locates the nearest workspace, including when invoked from a repository.
@@ -53,9 +42,8 @@ func Find(start string) (string, error) {
 	}
 	for {
 		config, configErr := os.Stat(filepath.Join(dir, "config.toml"))
-		repos, reposErr := os.Stat(filepath.Join(dir, "repositories"))
 		index, indexErr := os.Stat(filepath.Join(dir, "agents.md"))
-		if configErr == nil && !config.IsDir() && reposErr == nil && repos.IsDir() && indexErr == nil && !index.IsDir() {
+		if configErr == nil && !config.IsDir() && indexErr == nil && !index.IsDir() {
 			if _, err := LoadConfig(dir); err != nil {
 				return "", err
 			}
@@ -63,7 +51,7 @@ func Find(start string) (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("workspace not found: run this command inside a workspace created with amr-workspace create")
+			return "", fmt.Errorf("workspace not found: run amr-workspace init or amr-workspace create first")
 		}
 		dir = parent
 	}
@@ -74,7 +62,7 @@ func repositoryName(source string) (string, error) {
 	if strings.Contains(source, "://") {
 		u, err := url.Parse(source)
 		if err != nil {
-			return "", fmt.Errorf("invalid repository URL: %w", err)
+			return "", fmt.Errorf("invalid repository URL")
 		}
 		path = strings.TrimRight(u.Path, "/")
 	}
@@ -84,14 +72,22 @@ func repositoryName(source string) (string, error) {
 	}
 	name := strings.TrimSuffix(path, ".git")
 	if strings.HasPrefix(source, "-") || !validName.MatchString(name) {
-		return "", fmt.Errorf("cannot determine a valid repository name from %q", source)
+		return "", fmt.Errorf("cannot determine a valid repository name")
 	}
 	return name, nil
 }
 
-// Add clones into a temporary directory, then publishes the clone and index entry.
-func Add(ctx context.Context, start, source string) (string, error) {
+type AddOptions struct {
+	Description string
+}
+
+// Add clones into a temporary directory, then registers the clone in the workspace.
+func Add(ctx context.Context, start, source string, options AddOptions) (string, error) {
 	root, err := Find(start)
+	if err != nil {
+		return "", err
+	}
+	config, err := LoadConfig(root)
 	if err != nil {
 		return "", err
 	}
@@ -99,15 +95,16 @@ func Add(ctx context.Context, start, source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	destination := filepath.Join(root, "repositories", name)
+	relative := "repositories/" + name
+	destination := filepath.Join(root, filepath.FromSlash(relative))
+	for _, repo := range config.Repositories {
+		if filepath.Clean(filepath.FromSlash(repo.Path)) == filepath.FromSlash(relative) {
+			return "", fmt.Errorf("repository path %q is already registered", relative)
+		}
+	}
 	if _, err := os.Lstat(destination); err == nil {
 		return "", fmt.Errorf("repository %q already exists", name)
 	} else if !os.IsNotExist(err) {
-		return "", err
-	}
-	indexPath := filepath.Join(root, "agents.md")
-	index, err := os.ReadFile(indexPath)
-	if err != nil {
 		return "", err
 	}
 	// Resolve local paths against the invocation directory, not Git's working directory.
@@ -115,24 +112,35 @@ func Add(ctx context.Context, start, source string) (string, error) {
 	if !strings.Contains(source, ":") && !filepath.IsAbs(source) {
 		cloneSource = filepath.Join(start, source)
 	}
-	tmp, err := os.MkdirTemp(filepath.Join(root, "repositories"), ".clone-")
+	remote, err := sanitizeRemote(cloneSource)
+	if err != nil {
+		return "", err
+	}
+	repoDir := filepath.Join(root, "repositories")
+	createdDir, err := ensureDirectory(repoDir)
+	if err != nil {
+		return "", err
+	}
+	if createdDir {
+		defer os.Remove(repoDir) // Removes only if empty after a failed clone.
+	}
+	tmp, err := os.MkdirTemp(repoDir, ".clone-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
 	cmd := exec.CommandContext(ctx, "git", "clone", "--", cloneSource, filepath.Join(tmp, "repo"))
-	output, err := cmd.CombinedOutput()
+	_, err = cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("git clone failed: %w\n%s", err, strings.TrimSpace(string(output)))
+		return "", fmt.Errorf("git clone failed for %q: %w", remote, err)
 	}
 	if err := os.Rename(filepath.Join(tmp, "repo"), destination); err != nil {
 		return "", err
 	}
-	// Preserve user-written guidance when extending the repository index.
-	updated := strings.TrimRight(string(index), "\n") + fmt.Sprintf("\n\n- [%s](repositories/%s/)\n", name, name)
-	if err := os.WriteFile(indexPath, []byte(updated), 0644); err != nil {
+	config.Repositories = append(config.Repositories, Repository{Name: name, Path: relative, URL: remote, Description: options.Description})
+	if err := saveWorkspace(root, config); err != nil {
 		_ = os.RemoveAll(destination)
-		return "", fmt.Errorf("update repository index: %w", err)
+		return "", fmt.Errorf("register repository: %w", err)
 	}
 	return destination, nil
 }

@@ -9,7 +9,8 @@ to the current task before loading their instructions or source code.
 - `agents/`: shared agent skills and tools.
 - `docs/`: workspace documentation and notes about relationships between repositories.
 - `config.toml`: workspace name and configuration format version.
-- `repositories/`: independent Git repositories.
+- `repositories/`: default destination for newly cloned repositories. Existing
+  repositories can live elsewhere in the workspace; use the paths in the index.
 
 ## Selecting repositories for a task
 
@@ -39,4 +40,6 @@ to the current task before loading their instructions or source code.
 Each entry should link to a project and briefly describe its purpose and main
 responsibilities so agents can select it without opening the repository.
 
-<!-- Entry format: - [project-name](repositories/project-name/) — Brief description of its purpose and responsibilities. -->
+<!-- amr-workspace:repositories:start -->
+{{ range .Repositories }}- [{{ .Name }}]({{ .Path }}/) — {{ if .Description }}{{ .Description }}{{ else }}Description not set.{{ end }}
+{{ end }}<!-- amr-workspace:repositories:end -->

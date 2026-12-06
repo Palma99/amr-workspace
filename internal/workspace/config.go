@@ -1,8 +1,11 @@
 package workspace
 
 import (
+	"bytes"
 	"fmt"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/viper"
 )
@@ -10,8 +13,16 @@ import (
 const configVersion = 1
 
 type Config struct {
-	Version int    `mapstructure:"version"`
-	Name    string `mapstructure:"name"`
+	Version      int          `mapstructure:"version"`
+	Name         string       `mapstructure:"name"`
+	Repositories []Repository `mapstructure:"repositories"`
+}
+
+type Repository struct {
+	Name        string `mapstructure:"name"`
+	Path        string `mapstructure:"path"`
+	URL         string `mapstructure:"url"`
+	Description string `mapstructure:"description"`
 }
 
 // LoadConfig reads only the workspace's configuration, without global Viper state.
@@ -25,22 +36,55 @@ func LoadConfig(root string) (Config, error) {
 	if err := v.Unmarshal(&config); err != nil {
 		return Config{}, fmt.Errorf("decode workspace config: %w", err)
 	}
-	if config.Version != configVersion {
-		return Config{}, fmt.Errorf("unsupported workspace config version %d: expected %d", config.Version, configVersion)
-	}
-	if !validName.MatchString(config.Name) {
-		return Config{}, fmt.Errorf("invalid workspace name %q in config.toml", config.Name)
+	if err := config.validate(); err != nil {
+		return Config{}, err
 	}
 	return config, nil
 }
 
-func writeConfig(root, name string) error {
-	v := viper.New()
-	v.SetConfigType("toml")
-	v.Set("version", configVersion)
-	v.Set("name", name)
-	if err := v.SafeWriteConfigAs(filepath.Join(root, "config.toml")); err != nil {
-		return fmt.Errorf("write workspace config: %w", err)
+func (config Config) validate() error {
+	if config.Version != configVersion {
+		return fmt.Errorf("unsupported workspace config version %d: expected %d", config.Version, configVersion)
+	}
+	if !validName.MatchString(config.Name) {
+		return fmt.Errorf("invalid workspace name %q in config.toml", config.Name)
+	}
+	seen := make(map[string]bool)
+	for _, repo := range config.Repositories {
+		if strings.TrimSpace(repo.Name) == "" || !filepath.IsLocal(repo.Path) || path.Clean(repo.Path) == "." || strings.Contains(repo.Path, "\\") {
+			return fmt.Errorf("invalid repository entry: name and workspace-relative path are required")
+		}
+		key := path.Clean(repo.Path)
+		if seen[key] {
+			return fmt.Errorf("duplicate repository path %q", repo.Path)
+		}
+		seen[key] = true
 	}
 	return nil
+}
+
+func encodeConfig(config Config, previous []byte) ([]byte, error) {
+	v := viper.New()
+	v.SetConfigType("toml")
+	if len(previous) > 0 {
+		if err := v.ReadConfig(bytes.NewReader(previous)); err != nil {
+			return nil, fmt.Errorf("read workspace config: %w", err)
+		}
+	}
+	v.Set("version", config.Version)
+	v.Set("name", config.Name)
+	repos := make([]map[string]any, 0, len(config.Repositories))
+	for _, repo := range config.Repositories {
+		entry := map[string]any{"name": repo.Name, "path": path.Clean(repo.Path), "description": repo.Description}
+		if repo.URL != "" {
+			entry["url"] = repo.URL
+		}
+		repos = append(repos, entry)
+	}
+	v.Set("repositories", repos)
+	var output bytes.Buffer
+	if err := v.WriteConfigTo(&output); err != nil {
+		return nil, fmt.Errorf("encode workspace config: %w", err)
+	}
+	return output.Bytes(), nil
 }

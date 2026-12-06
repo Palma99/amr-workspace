@@ -10,7 +10,8 @@ import (
 )
 
 func newAddCommand() *cobra.Command {
-	return &cobra.Command{
+	var options workspace.AddOptions
+	command := &cobra.Command{
 		Use:   "add <repository-url>",
 		Short: "Clone a repository and add it to the workspace index",
 		Long:  "Clone a repository and add it to the workspace index.\nRun from the workspace directory or one of its subdirectories.",
@@ -20,7 +21,7 @@ func newAddCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, err := workspace.Add(cmd.Context(), cwd, args[0])
+			path, err := workspace.Add(cmd.Context(), cwd, args[0], options)
 			if err != nil {
 				return err
 			}
@@ -28,4 +29,6 @@ func newAddCommand() *cobra.Command {
 			return err
 		},
 	}
+	command.Flags().StringVar(&options.Description, "description", "", "Brief description of the repository's purpose")
+	return command
 }

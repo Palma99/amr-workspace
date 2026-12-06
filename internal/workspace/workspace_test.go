@@ -59,7 +59,7 @@ func TestAddLocalRepository(t *testing.T) {
 	if err := os.WriteFile(indexPath, []byte(original), 0644); err != nil {
 		t.Fatal(err)
 	}
-	path, err := Add(context.Background(), filepath.Join(root, "docs"), "../../source.git")
+	path, err := Add(context.Background(), filepath.Join(root, "docs"), "../../source.git", AddOptions{Description: "Source code"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,17 @@ func TestAddLocalRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(index), original) || !strings.Contains(string(index), "[source](repositories/source/)") {
+	if !strings.HasPrefix(string(index), strings.Split(original, indexStart)[0]) || !strings.Contains(string(index), "Custom agent guidance: keep this text.") || !strings.Contains(string(index), "[source](repositories/source/) — Source code") {
 		t.Fatalf("unexpected index: %s", index)
 	}
-	if _, err := Add(context.Background(), root, source); err == nil {
+	config, err := LoadConfig(root)
+	if err != nil || len(config.Repositories) != 1 || config.Repositories[0].URL != source || config.Repositories[0].Description != "Source code" {
+		t.Fatalf("unexpected registry: %+v, %v", config, err)
+	}
+	if _, err := Add(context.Background(), root, source, AddOptions{}); err == nil {
 		t.Fatal("duplicate add must fail")
 	}
-	if _, err := Add(context.Background(), root, filepath.Join(parent, "missing.git")); err == nil {
+	if _, err := Add(context.Background(), root, filepath.Join(parent, "missing.git"), AddOptions{}); err == nil {
 		t.Fatal("missing source must fail")
 	}
 	after, err := os.ReadFile(indexPath)

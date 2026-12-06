@@ -18,7 +18,7 @@ func TestConfigRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if config != (Config{Version: 1, Name: name}) {
+		if config.Version != 1 || config.Name != name || len(config.Repositories) != 0 {
 			t.Fatalf("unexpected config: %+v", config)
 		}
 	}
@@ -31,19 +31,22 @@ func TestLoadLegacyConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	config, err := LoadConfig(root)
-	if err != nil || config != (Config{Version: 1, Name: "legacy"}) {
+	if err != nil || config.Name != "legacy" || config.Version != 1 || len(config.Repositories) != 0 {
 		t.Fatalf("legacy config = %+v, error = %v", config, err)
 	}
 }
 
 func TestInvalidConfigPreventsAdd(t *testing.T) {
 	for name, content := range map[string]string{
-		"syntax":           "name = [",
-		"missing version":  "name = \"demo\"\n",
-		"future version":   "version = 2\nname = \"demo\"\n",
-		"missing name":     "version = 1\n",
-		"invalid name":     "version = 1\nname = \"../escape\"\n",
-		"wrong value type": "version = []\nname = \"demo\"\n",
+		"syntax":            "name = [",
+		"missing version":   "name = \"demo\"\n",
+		"future version":    "version = 2\nname = \"demo\"\n",
+		"missing name":      "version = 1\n",
+		"invalid name":      "version = 1\nname = \"../escape\"\n",
+		"wrong value type":  "version = []\nname = \"demo\"\n",
+		"outside workspace": "version = 1\nname = \"demo\"\n[[repositories]]\nname = \"repo\"\npath = \"../outside\"\n",
+		"duplicate paths":   "version = 1\nname = \"demo\"\n[[repositories]]\nname = \"one\"\npath = \"repo\"\n[[repositories]]\nname = \"two\"\npath = \"repo/\"\n",
+		"missing repo name": "version = 1\nname = \"demo\"\n[[repositories]]\npath = \"repo\"\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, err := Create(t.TempDir(), "demo")
@@ -56,7 +59,7 @@ func TestInvalidConfigPreventsAdd(t *testing.T) {
 			if _, err := Find(filepath.Join(root, "docs")); err == nil {
 				t.Fatal("Find accepted an invalid workspace config")
 			}
-			if _, err := Add(context.Background(), root, "https://example.com/repo.git"); err == nil {
+			if _, err := Add(context.Background(), root, "https://example.com/repo.git", AddOptions{}); err == nil {
 				t.Fatal("Add accepted an invalid workspace config")
 			}
 			entries, err := os.ReadDir(filepath.Join(root, "repositories"))
