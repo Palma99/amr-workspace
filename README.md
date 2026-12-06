@@ -95,6 +95,51 @@ se necessario, e ne registra URL, percorso e descrizione. Funziona anche dalle
 sottodirectory del workspace e accetta percorsi Git locali, risolti rispetto
 alla directory corrente. L'autenticazione SSH/HTTPS è gestita da Git.
 
+Per collegare un progetto locale esistente, anche esterno al workspace:
+
+```sh
+amr-workspace add /percorso/backend --link --description "API e logica applicativa"
+```
+
+`--link` crea `repositories/<nome>` come link simbolico alla copia di lavoro
+originale, senza clonarla. Accetta anche percorsi relativi alla directory corrente
+e Git worktree. Il repository originale deve esistere e il percorso deve indicarne
+la radice. Il link usa il percorso assoluto risolto, che viene registrato come
+`target` con `type = "symlink"`; l'URL viene letto da `origin`, se presente.
+Le modifiche ai file attraverso il link agiscono sul progetto originale.
+
+`init` conserva i link registrati nella configurazione, anche quando il target
+non è più disponibile, senza seguire altri link durante la scansione. Se sposti
+il progetto originale, occorre aggiornare il collegamento e il relativo `target`.
+Esegui i comandi AMR dalla cartella del workspace: dentro un link, l'ambiente
+potrebbe risolvere la directory corrente nel percorso esterno originale.
+
+## Aggiornare i repository
+
+```sh
+amr-workspace update
+```
+
+`update` visita in sequenza tutti i repository registrati in `config.toml` ed esegue
+un pull del branch corrente dal suo upstream, usando solo fast-forward. Funziona
+anche sui repository aggiunti con `--link`: viene aggiornata la copia originale.
+
+I progetti con modifiche staged, unstaged, file non tracciati o modifiche nei
+submodule vengono saltati prima del pull, senza eseguire il fetch. I file ignorati
+da Git non impediscono l'aggiornamento. Vengono saltati anche i repository con
+operazioni Git in corso, HEAD detached o senza un upstream disponibile.
+
+Il comando mantiene i commit locali: se il branch diverge dall'upstream, segnala
+un errore. Disabilita rebase, squash e autostash, e non aggiorna ricorsivamente le
+copie di lavoro dei submodule. Lo stesso working tree registrato con più percorsi
+viene elaborato una sola volta.
+
+Per ciascun progetto mostra `updated`, `unchanged`, `skipped` o `failed`, seguito
+da un riepilogo. Un errore non interrompe gli altri aggiornamenti; al termine il
+comando restituisce un codice diverso da zero se almeno un progetto è fallito.
+I progetti saltati non sono considerati errori. L'interruzione con Ctrl+C ferma
+l'elaborazione dei progetti successivi.
+
 `create` e `init` generano `agents.md` dal template incorporato
 [`internal/bootstrap/templates/agents.md`](internal/bootstrap/templates/agents.md)
 usando `text/template` di Go. La variabile `{{ .WorkspaceName }}` contiene il nome
@@ -115,6 +160,7 @@ e strumenti sarà aggiunta in seguito.
 go run ./cmd/amr-workspace --help
 go run ./cmd/amr-workspace create --help
 go run ./cmd/amr-workspace init --help
+go run ./cmd/amr-workspace update --help
 go test ./...
 go vet ./...
 ```

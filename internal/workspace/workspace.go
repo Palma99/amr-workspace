@@ -79,9 +79,10 @@ func repositoryName(source string) (string, error) {
 
 type AddOptions struct {
 	Description string
+	Link        bool
 }
 
-// Add clones into a temporary directory, then registers the clone in the workspace.
+// Add clones or links a repository, then registers it in the workspace.
 func Add(ctx context.Context, start, source string, options AddOptions) (string, error) {
 	root, err := Find(start)
 	if err != nil {
@@ -91,9 +92,45 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	if err != nil {
 		return "", err
 	}
-	name, err := repositoryName(source)
-	if err != nil {
-		return "", err
+	var target, remote string
+	if options.Link {
+		if strings.Contains(source, "://") {
+			return "", fmt.Errorf("--link requires a local repository path")
+		}
+		target = source
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(start, target)
+		}
+		target, err = filepath.Abs(target)
+		if err != nil {
+			return "", err
+		}
+		target, err = filepath.EvalSymlinks(target)
+		if err != nil {
+			return "", fmt.Errorf("resolve link target: %w", err)
+		}
+		physicalRoot, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return "", err
+		}
+		if relativeRoot, err := filepath.Rel(target, physicalRoot); err == nil && filepath.IsLocal(relativeRoot) {
+			return "", fmt.Errorf("link target must not contain the workspace itself")
+		}
+		repo, found, err := inspectRepository(ctx, filepath.Dir(target), target)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", fmt.Errorf("link target must be a Git repository or worktree root")
+		}
+		remote = repo.URL
+	}
+	name := filepath.Base(target)
+	if !options.Link {
+		name, err = repositoryName(source)
+		if err != nil {
+			return "", err
+		}
 	}
 	relative := "repositories/" + name
 	destination := filepath.Join(root, filepath.FromSlash(relative))
@@ -112,9 +149,11 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	if !strings.Contains(source, ":") && !filepath.IsAbs(source) {
 		cloneSource = filepath.Join(start, source)
 	}
-	remote, err := sanitizeRemote(cloneSource)
-	if err != nil {
-		return "", err
+	if !options.Link {
+		remote, err = sanitizeRemote(cloneSource)
+		if err != nil {
+			return "", err
+		}
 	}
 	repoDir := filepath.Join(root, "repositories")
 	createdDir, err := ensureDirectory(repoDir)
@@ -124,22 +163,33 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	if createdDir {
 		defer os.Remove(repoDir) // Removes only if empty after a failed clone.
 	}
-	tmp, err := os.MkdirTemp(repoDir, ".clone-")
-	if err != nil {
-		return "", err
+	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description}
+	if options.Link {
+		if err := os.Symlink(target, destination); err != nil {
+			return "", fmt.Errorf("create repository link: %w", err)
+		}
+		entry.Type, entry.Target = "symlink", target
+	} else {
+		tmp, err := os.MkdirTemp(repoDir, ".clone-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmp)
+		cmd := exec.CommandContext(ctx, "git", "clone", "--", cloneSource, filepath.Join(tmp, "repo"))
+		if _, err := cmd.CombinedOutput(); err != nil {
+			return "", fmt.Errorf("git clone failed for %q: %w", remote, err)
+		}
+		if err := os.Rename(filepath.Join(tmp, "repo"), destination); err != nil {
+			return "", err
+		}
 	}
-	defer os.RemoveAll(tmp)
-	cmd := exec.CommandContext(ctx, "git", "clone", "--", cloneSource, filepath.Join(tmp, "repo"))
-	_, err = cmd.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("git clone failed for %q: %w", remote, err)
-	}
-	if err := os.Rename(filepath.Join(tmp, "repo"), destination); err != nil {
-		return "", err
-	}
-	config.Repositories = append(config.Repositories, Repository{Name: name, Path: relative, URL: remote, Description: options.Description})
+	config.Repositories = append(config.Repositories, entry)
 	if err := saveWorkspace(root, config); err != nil {
-		_ = os.RemoveAll(destination)
+		if options.Link {
+			_ = os.Remove(destination)
+		} else {
+			_ = os.RemoveAll(destination)
+		}
 		return "", fmt.Errorf("register repository: %w", err)
 	}
 	return destination, nil

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 func TestHelpOutsideWorkspace(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err != nil {
 			t.Fatalf("Run(%v): %v", args, err)
@@ -31,6 +32,7 @@ func TestInvalidArgumentsDoNotCreateWorkspace(t *testing.T) {
 		{"unknown"}, {"create"}, {"create", "one", "two"},
 		{"add"}, {"add", "one", "two"}, {"create", "--unknown"},
 		{"init", "one", "two"}, {"init", "--unknown"},
+		{"update", "one"}, {"update", "--unknown"},
 	} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err == nil {
@@ -43,6 +45,48 @@ func TestInvalidArgumentsDoNotCreateWorkspace(t *testing.T) {
 	// This must succeed: invalid invocations must not have created 'one'.
 	if _, err := workspace.Create(parent, "one"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUpdateCommand(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	root, err := workspace.Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	var out bytes.Buffer
+	if err := Run(context.Background(), []string{"update"}, &out); err != nil || !strings.Contains(out.String(), "No repositories registered.") {
+		t.Fatalf("empty update: %v: %s", err, &out)
+	}
+	dir := filepath.Join(root, "service")
+	if output, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "work.txt"), []byte("unfinished work"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.Init(context.Background(), root, workspace.InitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := Run(context.Background(), []string{"update"}, &out); err != nil || !strings.Contains(out.String(), "skipped service") || !strings.Contains(out.String(), "skipped: 1, failed: 0") {
+		t.Fatalf("dirty update: %v: %s", err, &out)
+	}
+	configPath := filepath.Join(root, "config.toml")
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, []byte("\n[[repositories]]\nname = 'missing'\npath = 'missing'\n")...)
+	if err := os.WriteFile(configPath, data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := Run(context.Background(), []string{"update"}, &out); err == nil || !strings.Contains(out.String(), "failed missing") || !strings.Contains(out.String(), "skipped: 1, failed: 1") {
+		t.Fatalf("partial failure: %v: %s", err, &out)
 	}
 }
 
@@ -96,5 +140,32 @@ func TestCreateCommand(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Created workspace:") {
 		t.Fatalf("unexpected output: %s", &out)
+	}
+}
+
+func TestAddLinkCommand(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	source := filepath.Join(t.TempDir(), "external")
+	if output, err := exec.Command("git", "init", "-q", source).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	root, err := workspace.Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	var out bytes.Buffer
+	if err := Run(context.Background(), []string{"add", source, "--link", "--description", "External project"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(root, "repositories", "external"))
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("CLI did not create a symlink: %v, %v", info, err)
+	}
+	config, err := workspace.LoadConfig(root)
+	if err != nil || len(config.Repositories) != 1 || config.Repositories[0].Type != "symlink" || config.Repositories[0].Description != "External project" {
+		t.Fatalf("link config: %+v, %v", config, err)
 	}
 }

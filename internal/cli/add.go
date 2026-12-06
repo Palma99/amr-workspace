@@ -12,9 +12,9 @@ import (
 func newAddCommand() *cobra.Command {
 	var options workspace.AddOptions
 	command := &cobra.Command{
-		Use:   "add <repository-url>",
-		Short: "Clone a repository and add it to the workspace index",
-		Long:  "Clone a repository and add it to the workspace index.\nRun from the workspace directory or one of its subdirectories.",
+		Use:   "add <repository-url-or-path>",
+		Short: "Clone or link a repository and add it to the workspace index",
+		Long:  "Clone a repository, or use --link with a local repository path to create a symbolic link.\nRun from the workspace directory or one of its subdirectories.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()
@@ -30,5 +30,6 @@ func newAddCommand() *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&options.Description, "description", "", "Brief description of the repository's purpose")
+	command.Flags().BoolVar(&options.Link, "link", false, "Create a symbolic link to an existing local Git repository instead of cloning")
 	return command
 }

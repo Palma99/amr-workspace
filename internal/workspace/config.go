@@ -23,6 +23,8 @@ type Repository struct {
 	Path        string `mapstructure:"path"`
 	URL         string `mapstructure:"url"`
 	Description string `mapstructure:"description"`
+	Type        string `mapstructure:"type"`
+	Target      string `mapstructure:"target"`
 }
 
 // LoadConfig reads only the workspace's configuration, without global Viper state.
@@ -58,6 +60,15 @@ func (config Config) validate() error {
 		if seen[key] {
 			return fmt.Errorf("duplicate repository path %q", repo.Path)
 		}
+		if repo.Type != "" && repo.Type != "symlink" {
+			return fmt.Errorf("unsupported repository type %q", repo.Type)
+		}
+		if repo.Type == "symlink" && !filepath.IsAbs(repo.Target) {
+			return fmt.Errorf("symlink repository %q requires an absolute target", repo.Name)
+		}
+		if repo.Type != "symlink" && repo.Target != "" {
+			return fmt.Errorf("repository target requires type symlink")
+		}
 		seen[key] = true
 	}
 	return nil
@@ -78,6 +89,10 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 		entry := map[string]any{"name": repo.Name, "path": path.Clean(repo.Path), "description": repo.Description}
 		if repo.URL != "" {
 			entry["url"] = repo.URL
+		}
+		if repo.Type != "" {
+			entry["type"] = repo.Type
+			entry["target"] = repo.Target
 		}
 		repos = append(repos, entry)
 	}
