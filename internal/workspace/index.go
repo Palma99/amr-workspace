@@ -85,44 +85,63 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(file.Name(), path)
 }
 
+type workspaceWrite struct {
+	configPath, indexPath string
+	oldConfig, oldIndex   fileState
+	configData, indexData []byte
+}
+
 func saveWorkspace(root string, config Config) error {
-	if err := config.validate(); err != nil {
+	write, err := prepareWorkspace(root, config)
+	if err != nil {
 		return err
+	}
+	return write.save()
+}
+
+// prepareWorkspace validates and renders both files without modifying the workspace.
+func prepareWorkspace(root string, config Config) (*workspaceWrite, error) {
+	if err := config.validate(); err != nil {
+		return nil, err
 	}
 	// Sanitize all entries, including URLs supplied by manually edited configs.
 	for i := range config.Repositories {
 		remote, err := sanitizeRemote(config.Repositories[i].URL)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		config.Repositories[i].URL = remote
 	}
 	configPath, indexPath := filepath.Join(root, "config.toml"), filepath.Join(root, "agents.md")
 	oldConfig, err := readState(configPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	oldIndex, err := readState(indexPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	configData, err := encodeConfig(config, oldConfig.data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	indexData, err := renderIndex(config, oldIndex.data, oldIndex.exists)
 	if err != nil {
+		return nil, err
+	}
+	return &workspaceWrite{configPath: configPath, indexPath: indexPath, oldConfig: oldConfig, oldIndex: oldIndex, configData: configData, indexData: indexData}, nil
+}
+
+func (write *workspaceWrite) save() error {
+	if err := atomicWrite(write.configPath, write.configData, write.oldConfig.mode); err != nil {
 		return err
 	}
-	if err := atomicWrite(configPath, configData, oldConfig.mode); err != nil {
-		return err
-	}
-	if err := atomicWrite(indexPath, indexData, oldIndex.mode); err != nil {
+	if err := atomicWrite(write.indexPath, write.indexData, write.oldIndex.mode); err != nil {
 		var rollbackErr error
-		if oldConfig.exists {
-			rollbackErr = atomicWrite(configPath, oldConfig.data, oldConfig.mode)
+		if write.oldConfig.exists {
+			rollbackErr = atomicWrite(write.configPath, write.oldConfig.data, write.oldConfig.mode)
 		} else {
-			rollbackErr = os.Remove(configPath)
+			rollbackErr = os.Remove(write.configPath)
 		}
 		if rollbackErr != nil {
 			return fmt.Errorf("write agents.md: %w; restore config.toml: %v", err, rollbackErr)

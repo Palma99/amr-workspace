@@ -14,7 +14,7 @@ import (
 
 func TestHelpOutsideWorkspace(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}, {"reorganize", "--help"}} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err != nil {
 			t.Fatalf("Run(%v): %v", args, err)
@@ -33,6 +33,7 @@ func TestInvalidArgumentsDoNotCreateWorkspace(t *testing.T) {
 		{"add"}, {"add", "one", "two"}, {"create", "--unknown"},
 		{"init", "one", "two"}, {"init", "--unknown"},
 		{"update", "one"}, {"update", "--unknown"},
+		{"reorganize", "one"}, {"reorganize", "--unknown"},
 	} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err == nil {

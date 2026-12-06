@@ -128,6 +128,43 @@ il progetto originale, occorre aggiornare il collegamento e il relativo `target`
 Esegui i comandi AMR dalla cartella del workspace: dentro un link, l'ambiente
 potrebbe risolvere la directory corrente nel percorso esterno originale.
 
+## Riorganizzare i repository esistenti
+
+Esegui questi comandi dalla radice di un workspace già inizializzato:
+
+```sh
+amr-workspace reorganize --dry-run
+amr-workspace reorganize
+```
+
+`--dry-run` mostra il piano e i conflitti senza creare directory, spostare progetti
+o scrivere configurazione e indice. Senza il flag, `reorganize` sposta i repository
+registrati in `config.toml` sotto `repositories/`, mantenendo il nome della directory
+originale: per esempio `apps/backend` diventa `repositories/backend`. Quelli già
+presenti sotto `repositories/` restano dove sono, anche se in sottocartelle.
+
+Prima di spostare controlla tutto il piano. Destinazioni occupate, nomi in conflitto,
+percorsi mancanti o repository registrati sovrapposti bloccano l'intera operazione.
+Le operazioni bloccate restituiscono un codice diverso da zero. Non vengono
+sovrascritte directory esistenti e non viene eseguito alcun clone, pull o commit.
+
+Vengono saltati i link simbolici, i Git worktree, i repository principali con
+worktree collegati, i submodule e i progetti che ne contengono. Sono segnalati e
+lasciati in posizione anche layout Git particolari, operazioni Git in corso e
+progetti il cui spostamento interromperebbe un link simbolico registrato.
+Il riepilogo distingue `planned`, `moved`, `unchanged`, `skipped` e `blocked`.
+
+Lo spostamento conserva storia Git, modifiche staged e unstaged e file non tracciati.
+Al termine aggiorna i percorsi nella configurazione e nella sezione gestita di
+`agents.md`, preservando nomi, descrizioni, URL e istruzioni personalizzate.
+Se uno spostamento o il salvataggio finale fallisce, tenta di riportare i repository
+già spostati nei percorsi originali, riportando eventuali errori di ripristino.
+Le cartelle intermedie rimaste vuote, come `apps/`, vengono conservate.
+
+Il comando non riscrive percorsi in script, file IDE, dipendenze locali o altri
+collegamenti non registrati: questi riferimenti possono richiedere un aggiornamento
+manuale dopo lo spostamento. Evita modifiche concorrenti durante la riorganizzazione.
+
 ## Aggiornare i repository
 
 ```sh
@@ -175,6 +212,7 @@ go run ./cmd/amr-workspace --help
 go run ./cmd/amr-workspace create --help
 go run ./cmd/amr-workspace init --help
 go run ./cmd/amr-workspace update --help
+go run ./cmd/amr-workspace reorganize --help
 go test ./...
 go vet ./...
 ```
