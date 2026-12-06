@@ -46,6 +46,8 @@ cd cartella-con-repository
 amr-workspace init
 # Oppure, da un'altra directory:
 amr-workspace init ./cartella-con-repository --recursive --name mia-piattaforma
+# Per inserire le descrizioni durante l'inizializzazione:
+amr-workspace init --with-descriptions
 ```
 
 `init` registra i repository nei loro percorsi attuali, senza spostarli o modificarli.
@@ -58,6 +60,17 @@ La scansione riguarda le copie di lavoro con `.git`, non i repository bare.
 Il nome predefinito è quello della cartella; usa `--name` per specificarne un altro.
 Vengono create solo le directory di supporto `agents/` e `docs/` mancanti.
 I conflitti con file esistenti o configurazioni non riconosciute producono un errore.
+
+`--with-descriptions` chiede una descrizione per ogni repository trovato dalla
+scansione e funziona anche con `--recursive`. Le risposte vengono salvate in
+`config.toml` e riportate nell'indice. Premendo Invio senza testo viene usato
+`Description not set.` nell'indice; nella configurazione la descrizione resta vuota.
+Se una descrizione è già presente, viene mostrata prima della domanda: una risposta
+vuota la sostituisce comunque con il placeholder. Senza il flag, `init` mantiene
+le descrizioni esistenti e non richiede input.
+
+Se l'input termina prima di aver risposto a tutte le domande o il comando viene
+interrotto durante l'inserimento, configurazione e indice non vengono modificati.
 
 ## Configurazione e indice
 
@@ -81,8 +94,9 @@ description = "API e logica applicativa"
 `init` rileva l'URL di `origin`; se assente, il campo `url` rimane omesso.
 Le credenziali HTTP(S), le password negli URL SSH, i parametri query e i frammenti
 vengono esclusi dagli URL salvati nella configurazione del workspace.
-Le descrizioni dei progetti rilevati vanno compilate in `config.toml`; l'indice
-mostra `Description not set.` finché non vengono specificate.
+Le descrizioni dei progetti rilevati possono essere inserite con
+`init --with-descriptions` oppure compilate in `config.toml`; l'indice mostra
+`Description not set.` finché non vengono specificate.
 
 Rilancia `init` per rilevare nuovi repository e aggiornare l'indice dopo aver
 modificato le descrizioni. Le voci già registrate, le descrizioni e gli URL

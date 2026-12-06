@@ -1,7 +1,12 @@
 package cli
 
 import (
+	"bufio"
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"strings"
 
 	"amr-workspace/internal/workspace"
 
@@ -10,6 +15,7 @@ import (
 
 func newInitCommand() *cobra.Command {
 	var options workspace.InitOptions
+	var withDescriptions bool
 	command := &cobra.Command{
 		Use:   "init [directory]",
 		Short: "Initialize an existing directory and register its Git repositories",
@@ -22,7 +28,22 @@ func newInitCommand() *cobra.Command {
 			if len(args) > 0 {
 				dir = args[0]
 			}
-			root, err := workspace.Init(cmd.Context(), dir, options)
+			initOptions := options
+			if withDescriptions {
+				reader := bufio.NewReader(cmd.InOrStdin())
+				initOptions.Describe = func(repo workspace.Repository) (string, error) {
+					if repo.Description != "" {
+						if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Current description for %s: %s\n", repo.Name, repo.Description); err != nil {
+							return "", err
+						}
+					}
+					if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Description for %s (%s) [Enter for placeholder]: ", repo.Name, repo.Path); err != nil {
+						return "", err
+					}
+					return readDescription(cmd.Context(), reader)
+				}
+			}
+			root, err := workspace.Init(cmd.Context(), dir, initOptions)
 			if err != nil {
 				return err
 			}
@@ -32,5 +53,30 @@ func newInitCommand() *cobra.Command {
 	}
 	command.Flags().BoolVar(&options.Recursive, "recursive", false, "Search nested directories, stopping at each Git repository")
 	command.Flags().StringVar(&options.Name, "name", "", "Workspace name (defaults to the directory name)")
+	command.Flags().BoolVar(&withDescriptions, "with-descriptions", false, "Prompt for each discovered repository's description (empty uses the index placeholder)")
 	return command
+}
+
+func readDescription(ctx context.Context, reader *bufio.Reader) (string, error) {
+	type result struct {
+		line string
+		err  error
+	}
+	read := make(chan result, 1)
+	go func() {
+		line, err := reader.ReadString('\n')
+		read <- result{line: line, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case response := <-read:
+		if errors.Is(response.err, io.EOF) && len(response.line) > 0 {
+			return strings.TrimSpace(response.line), nil
+		}
+		if response.err != nil {
+			return "", fmt.Errorf("read description (send an empty line to use the placeholder): %w", response.err)
+		}
+		return strings.TrimSpace(response.line), nil
+	}
 }

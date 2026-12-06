@@ -12,6 +12,7 @@ import (
 type InitOptions struct {
 	Name      string
 	Recursive bool
+	Describe  func(Repository) (string, error)
 }
 
 // Init registers repositories in place and preserves existing workspace guidance.
@@ -51,14 +52,28 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 		known[path.Clean(repo.Path)] = i
 	}
 	for _, repo := range discovered {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if i, ok := known[repo.Path]; ok {
 			if config.Repositories[i].URL == "" {
 				config.Repositories[i].URL = repo.URL
 			}
-			continue
+		} else {
+			known[repo.Path] = len(config.Repositories)
+			config.Repositories = append(config.Repositories, repo)
 		}
-		known[repo.Path] = len(config.Repositories)
-		config.Repositories = append(config.Repositories, repo)
+		if options.Describe != nil {
+			i := known[repo.Path]
+			description, err := options.Describe(config.Repositories[i])
+			if err != nil {
+				return "", fmt.Errorf("describe repository %q: %w", config.Repositories[i].Name, err)
+			}
+			config.Repositories[i].Description = strings.TrimSpace(description)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	var created []string
 	for _, name := range []string{"agents", "docs"} {
