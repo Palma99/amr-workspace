@@ -165,6 +165,33 @@ Il comando non riscrive percorsi in script, file IDE, dipendenze locali o altri
 collegamenti non registrati: questi riferimenti possono richiedere un aggiornamento
 manuale dopo lo spostamento. Evita modifiche concorrenti durante la riorganizzazione.
 
+## Rimuovere i file AMR
+
+Dalla radice del workspace:
+
+```sh
+amr-workspace clean --dry-run
+amr-workspace clean
+```
+
+`clean` rimuove `config.toml`, inclusi l'elenco dei progetti e le descrizioni salvate.
+Rimuove anche `agents.md` quando contiene solo il template generato. Se contiene
+istruzioni personalizzate, elimina la sezione gestita dell'indice e conserva il
+testo dell'utente. Il testo iniziale del template viene eliminato solo se ancora
+riconoscibile: boilerplate modificato o proveniente da altri template viene
+conservato. Marcatori dell'indice malformati interrompono la pulizia prima delle scritture.
+
+Le directory `agents/`, `docs/` e `repositories/` vengono rimosse solo se vuote e
+non registrate esse stesse come progetto. Repository, storia Git, modifiche locali,
+link simbolici e directory con contenuti vengono conservati. I progetti spostati
+con `reorganize` restano nella posizione attuale.
+
+`--dry-run` mostra le azioni `remove`, `update` e `keep` senza modificare nulla.
+La pulizia richiede una configurazione AMR valida nella directory corrente;
+non cerca né pulisce workspace nelle directory superiori. Non disinstalla la CLI.
+Se la rimozione della configurazione fallisce dopo la modifica dell'indice, tenta
+di ripristinare `agents.md` com'era prima dell'operazione.
+
 ## Aggiornare i repository
 
 ```sh
@@ -213,6 +240,7 @@ go run ./cmd/amr-workspace create --help
 go run ./cmd/amr-workspace init --help
 go run ./cmd/amr-workspace update --help
 go run ./cmd/amr-workspace reorganize --help
+go run ./cmd/amr-workspace clean --help
 go test ./...
 go vet ./...
 ```
