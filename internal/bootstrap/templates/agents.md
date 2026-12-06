@@ -1,0 +1,42 @@
+# {{ .WorkspaceName }}
+
+This workspace groups multiple repositories for development with coding agents.
+This file is the repository index: use it to decide which projects are relevant
+to the current task before loading their instructions or source code.
+
+## Workspace layout
+
+- `agents/`: shared agent skills and tools.
+- `docs/`: workspace documentation and notes about relationships between repositories.
+- `config.toml`: workspace name and configuration format version.
+- `repositories/`: independent Git repositories.
+
+## Selecting repositories for a task
+
+- Start with the repository list below. Use project names and descriptions to
+  select the smallest set of repositories needed for the task.
+- Read the `AGENTS.md` or `agents.md` files and relevant documentation only in
+  the selected repositories, respecting any instructions that apply to the files
+  you work on. Do not preload instructions from every repository in the workspace.
+- If a description is missing or unclear, inspect the likely repository's README
+  or targeted metadata to establish its purpose before exploring further.
+- Expand the selection when you find a dependency, shared contract or other
+  evidence that another repository is involved. Descriptions are a starting point,
+  not a complete dependency map.
+
+## Working in selected repositories
+
+- Run Git commands, builds and tests from the relevant repository directory.
+  Each repository has its own history, dependencies and development workflow.
+- Check the working tree before editing and preserve existing user changes.
+- When a change spans repositories, check the affected interfaces and describe
+  any required coordination, such as API changes or dependency updates.
+- Run the relevant checks for each repository you modify and report any checks
+  you could not complete.
+
+## Repositories
+
+Each entry should link to a project and briefly describe its purpose and main
+responsibilities so agents can select it without opening the repository.
+
+<!-- Entry format: - [project-name](repositories/project-name/) — Brief description of its purpose and responsibilities. -->
