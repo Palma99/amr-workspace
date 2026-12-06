@@ -14,7 +14,7 @@ import (
 
 func TestHelpOutsideWorkspace(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}, {"reorganize", "--help"}, {"tag"}, {"tag", "add", "--help"}, {"integrate", "--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}, {"reorganize", "--help"}, {"tag"}, {"tag", "add", "--help"}, {"integrate", "--help"}, {"sync", "--help"}, {"clone", "--help"}} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err != nil {
 			t.Fatalf("Run(%v): %v", args, err)
@@ -36,6 +36,7 @@ func TestInvalidArgumentsDoNotCreateWorkspace(t *testing.T) {
 		{"reorganize", "one"}, {"reorganize", "--unknown"},
 		{"tag", "add", "one"}, {"tag", "remove"}, {"tag", "list", "one"},
 		{"create", "x", "--integrate", "unknown"},
+		{"sync", "one"}, {"clone"}, {"clone", "a", "b", "c"},
 	} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err == nil {
@@ -143,6 +144,18 @@ func TestCreateCommand(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Created workspace:") {
 		t.Fatalf("unexpected output: %s", &out)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "demo", ".git")); err != nil {
+		t.Fatalf("create must initialize a Git repository: %v", err)
+	}
+	if err := Run(context.Background(), []string{"create", "plain", "--no-git"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "plain", ".git")); !os.IsNotExist(err) {
+		t.Fatalf("--no-git created a Git repository: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "plain", ".gitignore")); err != nil {
+		t.Fatalf("missing .gitignore: %v", err)
 	}
 }
 

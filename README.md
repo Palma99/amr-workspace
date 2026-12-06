@@ -28,7 +28,9 @@ amr-workspace add https://github.com/example/backend.git --description "API e lo
 amr-workspace add git@github.com:example/frontend.git --description "Interfaccia web" --tag web
 ```
 
-`create` genera questa struttura senza sovrascrivere directory esistenti:
+`create` genera questa struttura senza sovrascrivere directory esistenti e
+inizializza il workspace come repository Git, da condividere con il team
+(vedi [Lavorare in team](#lavorare-in-team); `--no-git` lo evita):
 
 ```text
 my-workspace/
@@ -36,7 +38,14 @@ my-workspace/
 ├── docs/
 ├── config.toml
 ├── agents.md
+├── .gitignore
 └── repositories/
+```
+
+Per entrare in un workspace già condiviso dal team basta un comando:
+
+```sh
+amr-workspace clone git@github.com:example/platform-workspace.git
 ```
 
 ## Inizializzare una cartella esistente
@@ -102,10 +111,13 @@ Rilancia `init` per rilevare nuovi repository e aggiornare l'indice dopo aver
 modificato le descrizioni. Le voci già registrate, le descrizioni e gli URL
 espliciti vengono conservati; i repository non più rilevati non vengono rimossi
 automaticamente. Per eliminarli dall'indice, rimuovi la voce dalla configurazione.
-La configurazione TOML viene riscritta: i commenti e la formattazione possono cambiare.
+Un file TOML viene riscritto solo se i suoi valori cambiano; in quel caso commenti
+e formattazione possono cambiare.
 
 `add` clona il repository in `repositories/<nome>`, creandone la directory padre
-se necessario, e ne registra URL, percorso e descrizione. Funziona anche dalle
+se necessario, e ne registra URL, percorso e descrizione. I repository con un URL
+condivisibile finiscono in `config.toml`; gli altri, e quelli aggiunti con
+`--local`, in `config.local.toml` (vedi [Lavorare in team](#lavorare-in-team)). Funziona anche dalle
 sottodirectory del workspace e accetta percorsi Git locali, risolti rispetto
 alla directory corrente. L'autenticazione SSH/HTTPS è gestita da Git.
 
@@ -119,7 +131,8 @@ amr-workspace add /percorso/backend --link --description "API e logica applicati
 originale, senza clonarla. Accetta anche percorsi relativi alla directory corrente
 e Git worktree. Il repository originale deve esistere e il percorso deve indicarne
 la radice. Il link usa il percorso assoluto risolto, che viene registrato come
-`target` con `type = "symlink"`; l'URL viene letto da `origin`, se presente.
+`target` con `type = "symlink"` in `config.local.toml`, perché vale solo su questa
+macchina; l'URL viene letto da `origin`, se presente.
 Le modifiche ai file attraverso il link agiscono sul progetto originale.
 
 `init` conserva i link registrati nella configurazione, anche quando il target
@@ -191,6 +204,10 @@ La pulizia richiede una configurazione AMR valida nella directory corrente;
 non cerca né pulisce workspace nelle directory superiori. Non disinstalla la CLI.
 Se la rimozione della configurazione fallisce dopo la modifica dell'indice, tenta
 di ripristinare `agents.md` com'era prima dell'operazione.
+
+Vengono rimossi anche `config.local.toml`, `agents.local.md` e i blocchi gestiti di
+`.gitignore` e `.git/info/exclude`; `.gitignore` viene eliminato solo se non contiene
+altre regole. Il repository Git del workspace non viene toccato.
 
 ## Aggiornare i repository
 
@@ -293,6 +310,81 @@ quindi già soddisfatta e non crea nulla. Altrove crea il link `AGENTS.md -> age
 `clean` rimuove anche i blocchi e i link creati dalle integrazioni, conservando
 il resto del contenuto dei file.
 
+## Lavorare in team
+
+Il workspace stesso è un repository Git: il team condivide indice, descrizioni,
+tag, integrazioni, skill e documentazione, mentre ogni repository resta un clone
+indipendente con la propria storia.
+
+| File                  | Condiviso | Contenuto                                               |
+| --------------------- | --------- | ------------------------------------------------------- |
+| `config.toml`         | sì        | nome, repository con URL condivisibile, tag, integrazioni |
+| `agents.md`           | sì        | indice dei repository condivisi e istruzioni per gli agenti |
+| `agents/`, `docs/`    | sì        | skill, strumenti e documentazione del team              |
+| `CLAUDE.md`, `GEMINI.md` | sì     | integrazioni con i tool di agenti                       |
+| `.gitignore`          | sì        | esclude i repository condivisi e i file locali          |
+| `config.local.toml`   | no        | link e repository presenti solo su questa macchina      |
+| `agents.local.md`     | no        | indice dei repository locali, generato                  |
+
+Chi crea il workspace:
+
+```sh
+amr-workspace create platform --integrate claude,agents
+cd platform
+amr-workspace add git@github.com:example/api.git --tag backend --description "API pubblica"
+git add . && git commit -m "Workspace del team"
+git remote add origin git@github.com:example/platform-workspace.git
+git push -u origin main
+```
+
+Oppure, partendo da una cartella esistente: `git init`, poi `amr-workspace init`.
+
+Chi entra nel team:
+
+```sh
+amr-workspace clone git@github.com:example/platform-workspace.git
+# Solo alcune aree, il resto con un sync successivo:
+amr-workspace clone git@github.com:example/platform-workspace.git --tag frontend
+```
+
+Dopo un `git pull` del workspace, `amr-workspace sync` clona i repository aggiunti
+dai colleghi. `sync` non sposta né elimina mai repository e si può rilanciare in
+qualunque momento: crea le directory `agents/` e `docs/` mancanti, ricrea i link
+locali mancanti, aggiorna indice, `.gitignore` e file di integrazione. `--update`
+aggiorna anche i repository presenti, come `update`; `--tag` limita la selezione.
+I repository condivisi senza URL vengono segnalati come `skipped`.
+
+### Repository condivisi e locali
+
+Un repository è condiviso quando ha un URL che gli altri possono clonare (SSH,
+HTTPS o `host:percorso`). Sono locali, e restano fuori dai file condivisi:
+
+- i link creati con `add --link`;
+- i repository senza `origin` o con un percorso locale come URL, anche se
+  rilevati da `init`;
+- quelli aggiunti con `add --local`.
+
+I workspace creati con versioni precedenti, che hanno i link in `config.toml`,
+li spostano in `config.local.toml` al primo salvataggio.
+
+### Cosa esclude Git
+
+I repository possono stare ovunque nel workspace, per esempio nella radice dopo
+`init` su una cartella esistente. Per questo il blocco gestito di `.gitignore` non
+si limita a `repositories/`: viene rigenerato a ogni modifica con il percorso di
+ogni repository condiviso, oltre a `config.local.toml` e `agents.local.md`.
+
+I repository locali fuori da `repositories/` vengono esclusi in `.git/info/exclude`,
+che vale solo per il proprio clone: così `.gitignore` resta identico per tutti e
+aggiungere un progetto personale non lascia modifiche da committare.
+
+Se i colleghi usano protocolli diversi, per esempio HTTPS invece di SSH, conviene
+la riscrittura degli URL di Git invece di modificare la configurazione condivisa:
+
+```sh
+git config --global url."https://github.com/".insteadOf "git@github.com:"
+```
+
 ## Sviluppo
 
 ```sh
@@ -304,6 +396,8 @@ go run ./cmd/amr-workspace reorganize --help
 go run ./cmd/amr-workspace clean --help
 go run ./cmd/amr-workspace tag --help
 go run ./cmd/amr-workspace integrate --help
+go run ./cmd/amr-workspace sync --help
+go run ./cmd/amr-workspace clone --help
 go test ./...
 go vet ./...
 ```

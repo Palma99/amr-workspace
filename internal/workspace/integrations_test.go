@@ -39,7 +39,7 @@ func readFile(t *testing.T, path string) string {
 
 func TestCreateWithIntegrations(t *testing.T) {
 	var results []IntegrationResult
-	root, err := CreateWith(t.TempDir(), "demo", InitOptions{
+	root, err := CreateWith(t.TempDir(), "demo", CreateOptions{
 		Integrations: []string{"Claude", "agents", "claude"},
 		ReportIntegration: func(result IntegrationResult) error {
 			results = append(results, result)
@@ -60,7 +60,7 @@ func TestCreateWithIntegrations(t *testing.T) {
 	if err != nil || strings.Join(config.Integrations, ",") != "agents,claude" {
 		t.Fatalf("integrations = %v, %v", config.Integrations, err)
 	}
-	if _, err := CreateWith(t.TempDir(), "bad", InitOptions{Integrations: []string{"unknown"}}); err == nil {
+	if _, err := CreateWith(t.TempDir(), "bad", CreateOptions{Integrations: []string{"unknown"}}); err == nil {
 		t.Fatal("unknown integration must be rejected")
 	}
 }
@@ -145,7 +145,7 @@ func TestIntegrateRejectsConflictsWithoutChanges(t *testing.T) {
 }
 
 func TestCleanRemovesIntegrations(t *testing.T) {
-	root, err := CreateWith(t.TempDir(), "demo", InitOptions{Integrations: []string{"agents", "claude", "gemini"}})
+	root, err := CreateWith(t.TempDir(), "demo", CreateOptions{Integrations: []string{"agents", "claude", "gemini"}})
 	if err != nil {
 		t.Fatal(err)
 	}

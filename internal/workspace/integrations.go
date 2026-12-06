@@ -207,45 +207,12 @@ func sameAsIndex(root, path string) (bool, error) {
 	return os.SameFile(file, index), nil
 }
 
-func blockBounds(text, file string) (start, end int, err error) {
-	start, end = strings.Index(text, integrationStart), strings.Index(text, integrationEnd)
-	if start < 0 && end < 0 {
-		return -1, -1, nil
-	}
-	if start < 0 || end < start || strings.Count(text, integrationStart) != 1 || strings.Count(text, integrationEnd) != 1 {
-		return 0, 0, fmt.Errorf("invalid amr-workspace integration markers in %s: repair them first", file)
-	}
-	return start, end + len(integrationEnd), nil
-}
-
 func upsertBlock(text, managed, file string) (string, error) {
-	start, end, err := blockBounds(text, file)
-	if err != nil {
-		return "", err
-	}
-	if start >= 0 {
-		return text[:start] + managed + text[end:], nil
-	}
-	if strings.TrimSpace(text) == "" {
-		return managed + "\n", nil
-	}
-	return strings.TrimRight(text, "\n") + "\n\n" + managed + "\n", nil
+	return upsertManaged(text, managed, integrationStart, integrationEnd, file)
 }
 
 func removeBlock(text, file string) (string, bool, error) {
-	start, end, err := blockBounds(text, file)
-	if err != nil || start < 0 {
-		return text, false, err
-	}
-	before, after := strings.TrimRight(text[:start], "\n"), strings.TrimLeft(text[end:], "\n")
-	switch {
-	case before == "":
-		return after, true, nil
-	case after == "":
-		return before + "\n", true, nil
-	default:
-		return before + "\n\n" + after, true, nil
-	}
+	return removeManaged(text, integrationStart, integrationEnd, file)
 }
 
 // planIntegrations prepares enabling every named integration.

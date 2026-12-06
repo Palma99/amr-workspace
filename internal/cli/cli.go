@@ -23,6 +23,6 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newCreateCommand(), newAddCommand(), newInitCommand(), newUpdateCommand(), newReorganizeCommand(), newCleanCommand(), newTagCommand(), newIntegrateCommand())
+	root.AddCommand(newCreateCommand(), newAddCommand(), newInitCommand(), newUpdateCommand(), newReorganizeCommand(), newCleanCommand(), newTagCommand(), newIntegrateCommand(), newSyncCommand(), newCloneCommand())
 	return root
 }

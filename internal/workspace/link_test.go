@@ -51,8 +51,9 @@ func TestAddLink(t *testing.T) {
 	if repo.Type != "symlink" || repo.Target != canonicalSource || repo.Path != "repositories/external project" || repo.URL != "https://example.com/team/project.git" || repo.Description != "External service" {
 		t.Fatalf("unexpected registration: %+v", repo)
 	}
-	index := readTestFile(t, filepath.Join(root, "agents.md"))
-	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") {
+	// Links are local to this machine: agents.local.md lists them, agents.md does not.
+	index := readTestFile(t, filepath.Join(root, "agents.local.md"))
+	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") || strings.Contains(readTestFile(t, filepath.Join(root, "agents.md")), "external") {
 		t.Fatalf("missing index entry: %s", index)
 	}
 	if after := gitCommand(t, "-C", source, "status", "--porcelain"); after != before {

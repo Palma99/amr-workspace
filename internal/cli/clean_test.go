@@ -28,7 +28,7 @@ func TestCleanCommand(t *testing.T) {
 		t.Fatal("dry run removed index")
 	}
 	out.Reset()
-	if err := Run(context.Background(), []string{"clean"}, &out); err != nil || !strings.Contains(out.String(), "Removed: 5") {
+	if err := Run(context.Background(), []string{"clean"}, &out); err != nil || !strings.Contains(out.String(), "Removed: 6") {
 		t.Fatalf("clean: %v: %s", err, &out)
 	}
 	if _, err := os.Stat(filepath.Join(root, "config.toml")); !os.IsNotExist(err) {

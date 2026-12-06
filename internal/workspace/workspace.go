@@ -15,12 +15,20 @@ var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 // Create initializes a new workspace without overwriting existing paths.
 func Create(parent, name string) (string, error) {
-	return CreateWith(parent, name, InitOptions{})
+	return CreateWith(parent, name, CreateOptions{})
 }
 
-// CreateWith creates a workspace like Create, passing integrations and their
-// report callback to Init. The name and scan options are ignored.
-func CreateWith(parent, name string, options InitOptions) (root string, err error) {
+// CreateOptions configures CreateWith.
+type CreateOptions struct {
+	// Git initializes the workspace as a Git repository to share with a team.
+	Git               bool
+	Integrations      []string
+	ReportIntegration func(IntegrationResult) error
+}
+
+// CreateWith creates a workspace like Create, optionally as a Git repository
+// and with agent integrations.
+func CreateWith(parent, name string, options CreateOptions) (root string, err error) {
 	if !validName.MatchString(name) {
 		return "", fmt.Errorf("invalid workspace name %q: use letters, digits, dots, underscores or hyphens, starting with a letter or digit", name)
 	}
@@ -37,7 +45,15 @@ func CreateWith(parent, name string, options InitOptions) (root string, err erro
 	if err = os.Mkdir(filepath.Join(root, "repositories"), 0755); err != nil {
 		return root, err
 	}
-	return Init(context.Background(), root, InitOptions{Name: name, Integrations: options.Integrations, ReportIntegration: options.ReportIntegration})
+	if root, err = Init(context.Background(), root, InitOptions{Name: name, Integrations: options.Integrations, ReportIntegration: options.ReportIntegration}); err != nil {
+		return root, err
+	}
+	if options.Git {
+		if output, gitErr := exec.Command("git", "init", "-q", "--", root).CombinedOutput(); gitErr != nil {
+			err = fmt.Errorf("git init failed: %w: %s", gitErr, strings.TrimSpace(string(output)))
+		}
+	}
+	return root, err
 }
 
 // Find locates the nearest workspace, including when invoked from a repository.
@@ -87,6 +103,9 @@ type AddOptions struct {
 	Description string
 	Link        bool
 	Tags        []string
+	// Local registers the repository in config.local.toml only. Links and
+	// repositories without a shareable remote URL are always local.
+	Local bool
 }
 
 // Add clones or links a repository, then registers it in the workspace.
@@ -176,7 +195,8 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	if createdDir {
 		defer os.Remove(repoDir) // Removes only if empty after a failed clone.
 	}
-	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description, Tags: tags}
+	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description, Tags: tags,
+		Local: options.Local || options.Link || !isPortableRemote(remote)}
 	if options.Link {
 		if err := os.Symlink(target, destination); err != nil {
 			return "", fmt.Errorf("create repository link: %w", err)

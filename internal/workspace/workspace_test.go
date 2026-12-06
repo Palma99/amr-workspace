@@ -70,7 +70,7 @@ func TestAddLocalRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(index), strings.Split(original, indexStart)[0]) || !strings.Contains(string(index), "Custom agent guidance: keep this text.") || !strings.Contains(string(index), "[source](repositories/source/) — Source code") {
+	if !strings.HasPrefix(string(index), strings.Split(original, indexStart)[0]) || !strings.Contains(string(index), "Custom agent guidance: keep this text.") || strings.Contains(string(index), "[source]") || !strings.Contains(readTestFile(t, filepath.Join(root, "agents.local.md")), "[source](repositories/source/) — Source code") {
 		t.Fatalf("unexpected index: %s", index)
 	}
 	config, err := LoadConfig(root)

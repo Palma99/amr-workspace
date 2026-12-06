@@ -94,17 +94,26 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 		}
 		results = append(results, result)
 	}
+	teamChanges, err := planCleanTeamFiles(root)
+	if err != nil {
+		return err
+	}
 	integrationChanges, err := planCleanIntegrations(root)
 	if err != nil {
 		return err
 	}
-	for _, change := range integrationChanges {
+	for i, change := range append(teamChanges, integrationChanges...) {
 		action := CleanRemove
 		if change.result.Action == IntegrationUpdated {
 			action = CleanUpdate
 		}
-		results = append(results, CleanResult{Path: change.result.File, Action: action, Message: "agent integration: " + change.result.Message})
+		message := change.result.Message
+		if i >= len(teamChanges) {
+			message = "agent integration: " + message
+		}
+		results = append(results, CleanResult{Path: change.result.File, Action: action, Message: message})
 	}
+	integrationChanges = append(teamChanges, integrationChanges...)
 	if !options.DryRun {
 		if err := applyCleanMetadata(ctx, root, configState, indexState, remaining, os.Remove); err != nil {
 			return err

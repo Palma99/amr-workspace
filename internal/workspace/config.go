@@ -3,8 +3,10 @@ package workspace
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,6 +15,10 @@ import (
 )
 
 const configVersion = 1
+
+// localConfigFile holds repositories that exist only on this machine, such as
+// links to local working copies. It is excluded from version control.
+const localConfigFile = "config.local.toml"
 
 type Config struct {
 	Version      int          `mapstructure:"version"`
@@ -30,6 +36,8 @@ type Repository struct {
 	Type        string   `mapstructure:"type"`
 	Target      string   `mapstructure:"target"`
 	Tags        []string `mapstructure:"tags"`
+	// Local entries are stored in config.local.toml instead of config.toml.
+	Local bool `mapstructure:"-"`
 }
 
 // LoadConfig reads only the workspace's configuration, without global Viper state.
@@ -44,6 +52,15 @@ func LoadConfig(root string) (Config, error) {
 		return Config{}, fmt.Errorf("decode workspace config: %w", err)
 	}
 	for i := range config.Repositories {
+		// Older workspaces stored links in config.toml; they move on the next save.
+		config.Repositories[i].Local = config.Repositories[i].Type == "symlink"
+	}
+	local, err := loadLocalRepositories(root)
+	if err != nil {
+		return Config{}, err
+	}
+	config.Repositories = append(config.Repositories, local...)
+	for i := range config.Repositories {
 		config.Repositories[i].Tags = NormalizeTags(config.Repositories[i].Tags)
 	}
 	config.Integrations = normalizeIntegrations(config.Integrations)
@@ -51,6 +68,45 @@ func LoadConfig(root string) (Config, error) {
 		return Config{}, err
 	}
 	return config, nil
+}
+
+func loadLocalRepositories(root string) ([]Repository, error) {
+	path := filepath.Join(root, localConfigFile)
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	v := viper.New()
+	v.SetConfigFile(path)
+	v.SetConfigType("toml")
+	if err := v.ReadInConfig(); err != nil {
+		return nil, fmt.Errorf("read %s: %w", localConfigFile, err)
+	}
+	var local struct {
+		Repositories []Repository `mapstructure:"repositories"`
+	}
+	if err := v.Unmarshal(&local); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", localConfigFile, err)
+	}
+	for i := range local.Repositories {
+		local.Repositories[i].Local = true
+	}
+	return local.Repositories, nil
+}
+
+// isPortableRemote reports whether other machines can clone the URL: a network
+// URL or Git's scp-like syntax, but not a local filesystem path.
+func isPortableRemote(remote string) bool {
+	if remote == "" || filepath.IsAbs(remote) || strings.HasPrefix(remote, ".") {
+		return false
+	}
+	if scheme, _, ok := strings.Cut(remote, "://"); ok {
+		return scheme != "file"
+	}
+	// host:path, as long as the colon comes before any slash.
+	colon, slash := strings.Index(remote, ":"), strings.Index(remote, "/")
+	return colon > 0 && (slash < 0 || colon < slash)
 }
 
 func (config Config) validate() error {
@@ -62,7 +118,7 @@ func (config Config) validate() error {
 	}
 	seen := make(map[string]bool)
 	for _, repo := range config.Repositories {
-		if strings.TrimSpace(repo.Name) == "" || !filepath.IsLocal(repo.Path) || path.Clean(repo.Path) == "." || strings.Contains(repo.Path, "\\") {
+		if strings.TrimSpace(repo.Name) == "" || !filepath.IsLocal(repo.Path) || path.Clean(repo.Path) == "." || strings.ContainsAny(repo.Path, "\\\n\r") {
 			return fmt.Errorf("invalid repository entry: name and workspace-relative path are required")
 		}
 		key := path.Clean(repo.Path)
@@ -126,7 +182,36 @@ func normalizeIntegrations(names []string) []string {
 	return slices.Compact(result)
 }
 
+// encodeConfig writes the shared configuration, without local repositories.
 func encodeConfig(config Config, previous []byte) ([]byte, error) {
+	v, err := readPrevious(previous)
+	if err != nil {
+		return nil, err
+	}
+	v.Set("version", config.Version)
+	v.Set("name", config.Name)
+	v = setRepositories(v, encodeRepositories(config.Repositories, false))
+	if len(config.Integrations) > 0 || v.IsSet("integrations") {
+		v.Set("integrations", append([]string{}, config.Integrations...))
+	}
+	return writeViper(v)
+}
+
+// encodeLocalConfig writes config.local.toml; it returns nil when the file is
+// neither needed nor present.
+func encodeLocalConfig(config Config, previous fileState) ([]byte, error) {
+	repos := encodeRepositories(config.Repositories, true)
+	if len(repos) == 0 && !previous.exists {
+		return nil, nil
+	}
+	v, err := readPrevious(previous.data)
+	if err != nil {
+		return nil, err
+	}
+	return writeViper(setRepositories(v, repos))
+}
+
+func readPrevious(previous []byte) (*viper.Viper, error) {
 	v := viper.New()
 	v.SetConfigType("toml")
 	if len(previous) > 0 {
@@ -134,10 +219,40 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 			return nil, fmt.Errorf("read workspace config: %w", err)
 		}
 	}
-	v.Set("version", config.Version)
-	v.Set("name", config.Name)
-	repos := make([]map[string]any, 0, len(config.Repositories))
-	for _, repo := range config.Repositories {
+	return v, nil
+}
+
+// setRepositories omits the key when there are no entries: an empty
+// "repositories = []" would conflict with [[repositories]] tables added by hand.
+func setRepositories(v *viper.Viper, repos []map[string]any) *viper.Viper {
+	if len(repos) > 0 {
+		v.Set("repositories", repos)
+		return v
+	}
+	settings := v.AllSettings()
+	delete(settings, "repositories")
+	result := viper.New()
+	result.SetConfigType("toml")
+	for key, value := range settings {
+		result.Set(key, value)
+	}
+	return result
+}
+
+func writeViper(v *viper.Viper) ([]byte, error) {
+	var output bytes.Buffer
+	if err := v.WriteConfigTo(&output); err != nil {
+		return nil, fmt.Errorf("encode workspace config: %w", err)
+	}
+	return output.Bytes(), nil
+}
+
+func encodeRepositories(all []Repository, local bool) []map[string]any {
+	repos := make([]map[string]any, 0, len(all))
+	for _, repo := range all {
+		if repo.Local != local {
+			continue
+		}
 		entry := map[string]any{"name": repo.Name, "path": path.Clean(repo.Path), "description": repo.Description}
 		if repo.URL != "" {
 			entry["url"] = repo.URL
@@ -151,13 +266,24 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 		}
 		repos = append(repos, entry)
 	}
-	v.Set("repositories", repos)
-	if len(config.Integrations) > 0 || v.IsSet("integrations") {
-		v.Set("integrations", append([]string{}, config.Integrations...))
+	return repos
+}
+
+// sameSettings reports whether two TOML documents hold the same values, so
+// that a hand-formatted file is not rewritten when nothing changed.
+func sameSettings(a, b []byte) bool {
+	parse := func(data []byte) (map[string]any, bool) {
+		v := viper.New()
+		v.SetConfigType("toml")
+		if err := v.ReadConfig(bytes.NewReader(data)); err != nil {
+			return nil, false
+		}
+		return v.AllSettings(), true
 	}
-	var output bytes.Buffer
-	if err := v.WriteConfigTo(&output); err != nil {
-		return nil, fmt.Errorf("encode workspace config: %w", err)
+	first, ok := parse(a)
+	if !ok {
+		return false
 	}
-	return output.Bytes(), nil
+	second, ok := parse(b)
+	return ok && reflect.DeepEqual(first, second)
 }

@@ -27,7 +27,7 @@ func TestCleanGeneratedWorkspaceAndDryRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 5 || readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "agents.md")) != beforeIndex {
+	if len(results) != 6 || readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "agents.md")) != beforeIndex {
 		t.Fatalf("dry run changed metadata: %+v", results)
 	}
 	if info, err := os.Stat(filepath.Join(root, "config.toml")); err != nil || !info.ModTime().Equal(beforeInfo.ModTime()) {

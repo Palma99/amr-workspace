@@ -58,7 +58,8 @@ func TestInitWithDescriptions(t *testing.T) {
 			t.Errorf("missing prompt for %s: %s", repo.Path, &out)
 		}
 	}
-	index, err := os.ReadFile(filepath.Join(root, "agents.md"))
+	// Repositories without a remote are local: they are indexed in agents.local.md.
+	index, err := os.ReadFile(filepath.Join(root, "agents.local.md"))
 	if err != nil || !strings.Contains(string(index), "[worker](apps/worker/) — Description not set.") || !strings.Contains(string(index), "[api](api/) — API di gestione") {
 		t.Fatalf("index: %s, %v", index, err)
 	}

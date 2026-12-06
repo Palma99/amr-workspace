@@ -49,4 +49,7 @@ Tags group related repositories. When a task names an area, start from the
 repositories with the matching tag, then apply the selection rules above.
 
 {{ range .Groups }}- `{{ .Tag }}`: {{ .Repositories }}
-{{ end }}{{ end }}<!-- amr-workspace:repositories:end -->
+{{ end }}{{ end }}
+Repositories available only on this machine, if any, are listed in
+[agents.local.md](agents.local.md), which is not shared with the team.
+<!-- amr-workspace:repositories:end -->

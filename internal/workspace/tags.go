@@ -3,6 +3,7 @@ package workspace
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -142,4 +143,23 @@ func resolveRepository(config Config, reference string) (int, error) {
 		}
 		return -1, fmt.Errorf("repository name %q is ambiguous: use one of the paths %s", reference, strings.Join(paths, ", "))
 	}
+}
+
+// IsLocalRepository reports whether the repository cloned or linked at the
+// absolute destination is registered only in config.local.toml.
+func IsLocalRepository(start, destination string) (bool, error) {
+	root, err := Find(start)
+	if err != nil {
+		return false, err
+	}
+	config, err := LoadConfig(root)
+	if err != nil {
+		return false, err
+	}
+	for _, repo := range config.Repositories {
+		if filepath.Join(root, filepath.FromSlash(repo.Path)) == destination {
+			return repo.Local, nil
+		}
+	}
+	return false, nil
 }

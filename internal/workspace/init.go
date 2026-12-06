@@ -66,6 +66,8 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 			}
 		} else {
 			known[repo.Path] = len(config.Repositories)
+			// Others cannot clone a repository without a shareable remote.
+			repo.Local = !isPortableRemote(repo.URL)
 			config.Repositories = append(config.Repositories, repo)
 		}
 		if options.Describe != nil {
