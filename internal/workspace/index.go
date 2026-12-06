@@ -16,13 +16,21 @@ const indexEnd = "<!-- amr-workspace:repositories:end -->"
 func renderIndex(config Config, previous []byte, exists bool) ([]byte, error) {
 	repos := make([]bootstrap.Repository, 0, len(config.Repositories))
 	for _, repo := range config.Repositories {
-		link := (&url.URL{Path: repo.Path}).EscapedPath()
-		link = strings.NewReplacer("(", "%28", ")", "%29", ":", "%3A").Replace(link)
 		repos = append(repos, bootstrap.Repository{
-			Name: markdownText(repo.Name), Path: link, Description: markdownText(repo.Description),
+			Name: markdownText(repo.Name), Path: indexLink(repo.Path), Description: markdownText(repo.Description),
+			Tags: tagList(repo.Tags),
 		})
 	}
-	generated, err := bootstrap.RenderAgents(config.Name, repos)
+	tagGroups, _ := groupByTag(config.Repositories)
+	groups := make([]bootstrap.Group, 0, len(tagGroups))
+	for _, group := range tagGroups {
+		links := make([]string, 0, len(group.Repositories))
+		for _, repo := range group.Repositories {
+			links = append(links, "["+markdownText(repo.Name)+"]("+indexLink(repo.Path)+"/)")
+		}
+		groups = append(groups, bootstrap.Group{Tag: group.Tag, Repositories: strings.Join(links, ", ")})
+	}
+	generated, err := bootstrap.RenderAgents(config.Name, repos, groups)
 	if err != nil || !exists {
 		return generated, err
 	}
@@ -37,6 +45,20 @@ func renderIndex(config Config, previous []byte, exists bool) ([]byte, error) {
 		return nil, fmt.Errorf("invalid repository index markers in agents.md: repair them before updating the workspace")
 	}
 	return []byte(old[:start] + section + old[end+len(indexEnd):]), nil
+}
+
+func indexLink(repoPath string) string {
+	link := (&url.URL{Path: repoPath}).EscapedPath()
+	return strings.NewReplacer("(", "%28", ")", "%29", ":", "%3A").Replace(link)
+}
+
+// tagList formats validated tags as inline code, which needs no escaping.
+func tagList(tags []string) string {
+	quoted := make([]string, len(tags))
+	for i, tag := range tags {
+		quoted[i] = "`" + tag + "`"
+	}
+	return strings.Join(quoted, ", ")
 }
 
 func markdownText(value string) string {

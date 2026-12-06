@@ -31,5 +31,6 @@ func newAddCommand() *cobra.Command {
 	}
 	command.Flags().StringVar(&options.Description, "description", "", "Brief description of the repository's purpose")
 	command.Flags().BoolVar(&options.Link, "link", false, "Create a symbolic link to an existing local Git repository instead of cloning")
+	command.Flags().StringSliceVar(&options.Tags, "tag", nil, "Tag the repository to group it with related ones (repeat or separate with commas)")
 	return command
 }

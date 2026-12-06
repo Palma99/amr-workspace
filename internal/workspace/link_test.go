@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -64,7 +65,7 @@ func TestAddLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	config, err = LoadConfig(root)
-	if err != nil || len(config.Repositories) != 1 || config.Repositories[0] != repo {
+	if err != nil || len(config.Repositories) != 1 || !reflect.DeepEqual(config.Repositories[0], repo) {
 		t.Fatalf("init lost link metadata: %+v, %v", config, err)
 	}
 }

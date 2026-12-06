@@ -13,6 +13,10 @@ type InitOptions struct {
 	Name      string
 	Recursive bool
 	Describe  func(Repository) (string, error)
+	// Integrations are enabled in addition to those already configured.
+	Integrations []string
+	// ReportIntegration receives the result for each enabled integration file.
+	ReportIntegration func(IntegrationResult) error
 }
 
 // Init registers repositories in place and preserves existing workspace guidance.
@@ -40,6 +44,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if options.Name != "" {
 		config.Name = options.Name
 	}
+	config.Integrations = normalizeIntegrations(append(config.Integrations, options.Integrations...))
 	if err := config.validate(); err != nil {
 		return "", fmt.Errorf("%w (use --name to choose a valid workspace name)", err)
 	}
@@ -75,6 +80,10 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	integrationChanges, err := planIntegrations(root, config.Integrations)
+	if err != nil {
+		return "", err
+	}
 	var created []string
 	for _, name := range []string{"agents", "docs"} {
 		dir := filepath.Join(root, name)
@@ -94,6 +103,9 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 			_ = os.Remove(dir)
 		}
 		return "", err
+	}
+	if err := applyIntegrations(integrationChanges, options.ReportIntegration); err != nil {
+		return "", fmt.Errorf("write integration files (run amr-workspace integrate to retry): %w", err)
 	}
 	return root, nil
 }

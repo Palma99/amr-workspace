@@ -25,9 +25,15 @@ type UpdateResult struct {
 	Message    string
 }
 
+// UpdateOptions selects the repositories to update.
+type UpdateOptions struct {
+	// Tags limits the update to repositories with at least one of these tags.
+	Tags []string
+}
+
 // Update processes each registered working tree once and reports results as it goes.
 // Skipped repositories are expected; failures are reported after processing the rest.
-func Update(ctx context.Context, start string, report func(UpdateResult) error) error {
+func Update(ctx context.Context, start string, options UpdateOptions, report func(UpdateResult) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -39,9 +45,13 @@ func Update(ctx context.Context, start string, report func(UpdateResult) error) 
 	if err != nil {
 		return err
 	}
+	repos, err := filterByTags(config.Repositories, options.Tags)
+	if err != nil {
+		return err
+	}
 	seen := make(map[string]bool)
 	failures := 0
-	for _, repo := range config.Repositories {
+	for _, repo := range repos {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

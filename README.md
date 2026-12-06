@@ -25,7 +25,7 @@ Il binario viene installato in `GOBIN`, oppure in `$(go env GOPATH)/bin` se
 amr-workspace create my-workspace
 cd my-workspace
 amr-workspace add https://github.com/example/backend.git --description "API e logica applicativa"
-amr-workspace add git@github.com:example/frontend.git --description "Interfaccia web"
+amr-workspace add git@github.com:example/frontend.git --description "Interfaccia web" --tag web
 ```
 
 `create` genera questa struttura senza sovrascrivere directory esistenti:
@@ -218,6 +218,10 @@ comando restituisce un codice diverso da zero se almeno un progetto è fallito.
 I progetti saltati non sono considerati errori. L'interruzione con Ctrl+C ferma
 l'elaborazione dei progetti successivi.
 
+Con `--tag` vengono aggiornati solo i repository che hanno almeno uno dei tag
+indicati, per esempio `amr-workspace update --tag backend,shared`. Un tag che non
+corrisponde a nessun repository produce un errore, per evidenziare i refusi.
+
 `create` e `init` generano `agents.md` dal template incorporato
 [`internal/bootstrap/templates/agents.md`](internal/bootstrap/templates/agents.md)
 usando `text/template` di Go. La variabile `{{ .WorkspaceName }}` contiene il nome
@@ -232,6 +236,63 @@ Questa prima versione va usata con un comando alla volta sullo stesso workspace.
 Le directory `agents/` e `docs/` sono inizialmente vuote: la gestione di skill
 e strumenti sarà aggiunta in seguito.
 
+## Raggruppare i repository con i tag
+
+I tag raggruppano repository correlati, per esempio `backend`, `mobile` o `shared`:
+
+```sh
+amr-workspace add git@github.com:example/api.git --tag backend,shared
+amr-workspace tag add frontend web shared
+amr-workspace tag remove api shared
+amr-workspace tag list
+```
+
+Il repository si indica con il nome oppure con il percorso relativo al workspace;
+se più repository hanno lo stesso nome serve il percorso. I tag si separano con
+spazi o virgole e vengono salvati in minuscolo, ordinati e senza duplicati.
+Sono ammessi lettere, cifre, punti, trattini e underscore, con una lettera o una
+cifra iniziale. In `config.toml` compaiono come `tags = ["backend", "shared"]`
+nella voce del repository e possono essere modificati anche a mano.
+
+Nell'indice di `agents.md` ogni repository riporta i suoi tag e, se ne esiste
+almeno uno, la sezione gestita include l'elenco "Repositories by tag", che indica
+all'agente da quali repository partire quando un'attività riguarda un'area.
+`update --tag` usa gli stessi tag per selezionare i repository da aggiornare.
+
+## Integrazione con i tool di agenti
+
+Ogni tool di agenti legge il proprio file di istruzioni nella radice del progetto.
+`integrate` crea questi file in modo che carichino `agents.md`, senza duplicarlo:
+
+| Nome     | File        | Tool                                          | Contenuto                         |
+| -------- | ----------- | --------------------------------------------- | --------------------------------- |
+| `agents` | `AGENTS.md` | Codex, Cursor, GitHub Copilot e altri         | link simbolico a `agents.md`      |
+| `claude` | `CLAUDE.md` | Claude Code                                   | import `@agents.md`               |
+| `gemini` | `GEMINI.md` | Gemini CLI                                    | import `@./agents.md`             |
+
+```sh
+amr-workspace create my-workspace --integrate claude,agents
+amr-workspace init --integrate gemini
+amr-workspace integrate claude gemini
+amr-workspace integrate --list
+amr-workspace integrate --remove gemini
+```
+
+I tool abilitati vengono salvati in `config.toml` come `integrations = [...]`.
+`integrate` senza argomenti, e ogni `init`, ricreano i file mancanti dei tool
+abilitati. Se il file esiste già, le istruzioni presenti vengono conservate e
+l'import viene aggiunto in fondo, tra i marcatori `amr-workspace:integration:start`
+e `amr-workspace:integration:end`. `--remove` toglie solo quel blocco, ed elimina
+il file se non contiene altro. Prima di scrivere viene controllato tutto: marcatori
+malformati o link simbolici non creati da AMR bloccano il comando senza modifiche.
+
+Sui file system che non distinguono maiuscole e minuscole, come quello predefinito
+di macOS, `AGENTS.md` e `agents.md` sono lo stesso file: l'integrazione `agents` è
+quindi già soddisfatta e non crea nulla. Altrove crea il link `AGENTS.md -> agents.md`.
+
+`clean` rimuove anche i blocchi e i link creati dalle integrazioni, conservando
+il resto del contenuto dei file.
+
 ## Sviluppo
 
 ```sh
@@ -241,6 +302,8 @@ go run ./cmd/amr-workspace init --help
 go run ./cmd/amr-workspace update --help
 go run ./cmd/amr-workspace reorganize --help
 go run ./cmd/amr-workspace clean --help
+go run ./cmd/amr-workspace tag --help
+go run ./cmd/amr-workspace integrate --help
 go test ./...
 go vet ./...
 ```

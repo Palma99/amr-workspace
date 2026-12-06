@@ -94,6 +94,17 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 		}
 		results = append(results, result)
 	}
+	integrationChanges, err := planCleanIntegrations(root)
+	if err != nil {
+		return err
+	}
+	for _, change := range integrationChanges {
+		action := CleanRemove
+		if change.result.Action == IntegrationUpdated {
+			action = CleanUpdate
+		}
+		results = append(results, CleanResult{Path: change.result.File, Action: action, Message: "agent integration: " + change.result.Message})
+	}
 	if !options.DryRun {
 		if err := applyCleanMetadata(ctx, root, configState, indexState, remaining, os.Remove); err != nil {
 			return err
@@ -110,6 +121,9 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 			if err := os.Remove(path); err != nil {
 				results[i].Action, results[i].Message = CleanKeep, "directory retained: "+err.Error()
 			}
+		}
+		if err := applyIntegrations(integrationChanges, nil); err != nil {
+			return fmt.Errorf("clean agent integration files: %w", err)
 		}
 	}
 	if report != nil {

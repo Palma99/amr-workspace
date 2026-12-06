@@ -41,5 +41,12 @@ Each entry should link to a project and briefly describe its purpose and main
 responsibilities so agents can select it without opening the repository.
 
 <!-- amr-workspace:repositories:start -->
-{{ range .Repositories }}- [{{ .Name }}]({{ .Path }}/) — {{ if .Description }}{{ .Description }}{{ else }}Description not set.{{ end }}
-{{ end }}<!-- amr-workspace:repositories:end -->
+{{ range .Repositories }}- [{{ .Name }}]({{ .Path }}/) — {{ if .Description }}{{ .Description }}{{ else }}Description not set.{{ end }}{{ if .Tags }} (tags: {{ .Tags }}){{ end }}
+{{ end }}{{ if .Groups }}
+### Repositories by tag
+
+Tags group related repositories. When a task names an area, start from the
+repositories with the matching tag, then apply the selection rules above.
+
+{{ range .Groups }}- `{{ .Tag }}`: {{ .Repositories }}
+{{ end }}{{ end }}<!-- amr-workspace:repositories:end -->

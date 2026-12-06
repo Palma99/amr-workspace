@@ -14,7 +14,13 @@ import (
 var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 // Create initializes a new workspace without overwriting existing paths.
-func Create(parent, name string) (root string, err error) {
+func Create(parent, name string) (string, error) {
+	return CreateWith(parent, name, InitOptions{})
+}
+
+// CreateWith creates a workspace like Create, passing integrations and their
+// report callback to Init. The name and scan options are ignored.
+func CreateWith(parent, name string, options InitOptions) (root string, err error) {
 	if !validName.MatchString(name) {
 		return "", fmt.Errorf("invalid workspace name %q: use letters, digits, dots, underscores or hyphens, starting with a letter or digit", name)
 	}
@@ -31,7 +37,7 @@ func Create(parent, name string) (root string, err error) {
 	if err = os.Mkdir(filepath.Join(root, "repositories"), 0755); err != nil {
 		return root, err
 	}
-	return Init(context.Background(), root, InitOptions{Name: name})
+	return Init(context.Background(), root, InitOptions{Name: name, Integrations: options.Integrations, ReportIntegration: options.ReportIntegration})
 }
 
 // Find locates the nearest workspace, including when invoked from a repository.
@@ -80,6 +86,7 @@ func repositoryName(source string) (string, error) {
 type AddOptions struct {
 	Description string
 	Link        bool
+	Tags        []string
 }
 
 // Add clones or links a repository, then registers it in the workspace.
@@ -91,6 +98,12 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	config, err := LoadConfig(root)
 	if err != nil {
 		return "", err
+	}
+	tags := NormalizeTags(options.Tags)
+	for _, tag := range tags {
+		if err := ValidateTag(tag); err != nil {
+			return "", err
+		}
 	}
 	var target, remote string
 	if options.Link {
@@ -163,7 +176,7 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	if createdDir {
 		defer os.Remove(repoDir) // Removes only if empty after a failed clone.
 	}
-	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description}
+	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description, Tags: tags}
 	if options.Link {
 		if err := os.Symlink(target, destination); err != nil {
 			return "", fmt.Errorf("create repository link: %w", err)

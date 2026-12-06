@@ -21,7 +21,7 @@ func newInitCommand() *cobra.Command {
 		Short: "Initialize an existing directory and register its Git repositories",
 		Long: "Initialize an existing directory without moving repositories.\n" +
 			"Scan immediate subdirectories and repositories/ by default. Use --recursive to scan deeper.\n" +
-			"Run again to discover new repositories and refresh the index from config.toml.",
+			"Run again to discover new repositories and refresh the index from config.toml.\n" + integrationHelp(),
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := "."
@@ -29,6 +29,7 @@ func newInitCommand() *cobra.Command {
 				dir = args[0]
 			}
 			initOptions := options
+			initOptions.ReportIntegration = integrationReporter(cmd)
 			if withDescriptions {
 				reader := bufio.NewReader(cmd.InOrStdin())
 				initOptions.Describe = func(repo workspace.Repository) (string, error) {
@@ -53,6 +54,7 @@ func newInitCommand() *cobra.Command {
 	}
 	command.Flags().BoolVar(&options.Recursive, "recursive", false, "Search nested directories, stopping at each Git repository")
 	command.Flags().StringVar(&options.Name, "name", "", "Workspace name (defaults to the directory name)")
+	command.Flags().StringSliceVar(&options.Integrations, "integrate", nil, "Agent tools whose instruction files load agents.md: "+integrationList())
 	command.Flags().BoolVar(&withDescriptions, "with-descriptions", false, "Prompt for each discovered repository's description (empty uses the index placeholder)")
 	return command
 }

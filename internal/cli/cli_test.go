@@ -14,7 +14,7 @@ import (
 
 func TestHelpOutsideWorkspace(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}, {"reorganize", "--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"help", "add"}, {"create", "--help"}, {"init", "--help"}, {"update", "--help"}, {"reorganize", "--help"}, {"tag"}, {"tag", "add", "--help"}, {"integrate", "--help"}} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err != nil {
 			t.Fatalf("Run(%v): %v", args, err)
@@ -34,6 +34,8 @@ func TestInvalidArgumentsDoNotCreateWorkspace(t *testing.T) {
 		{"init", "one", "two"}, {"init", "--unknown"},
 		{"update", "one"}, {"update", "--unknown"},
 		{"reorganize", "one"}, {"reorganize", "--unknown"},
+		{"tag", "add", "one"}, {"tag", "remove"}, {"tag", "list", "one"},
+		{"create", "x", "--integrate", "unknown"},
 	} {
 		var out bytes.Buffer
 		if err := Run(context.Background(), args, &out); err == nil {
@@ -168,5 +170,76 @@ func TestAddLinkCommand(t *testing.T) {
 	config, err := workspace.LoadConfig(root)
 	if err != nil || len(config.Repositories) != 1 || config.Repositories[0].Type != "symlink" || config.Repositories[0].Description != "External project" {
 		t.Fatalf("link config: %+v, %v", config, err)
+	}
+}
+
+func TestTagAndIntegrateCommands(t *testing.T) {
+	root, err := workspace.Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := "version = 1\nname = 'workspace'\n[[repositories]]\nname = 'api'\npath = 'api'\n[[repositories]]\nname = 'web'\npath = 'web'\n"
+	if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte(config), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	var out bytes.Buffer
+	run := func(args ...string) string {
+		t.Helper()
+		out.Reset()
+		if err := Run(context.Background(), args, &out); err != nil {
+			t.Fatalf("Run(%v): %v: %s", args, err, &out)
+		}
+		return out.String()
+	}
+	if got := run("tag", "list"); got != "No tags defined.\n" {
+		t.Fatalf("empty list = %q", got)
+	}
+	if got := run("tag", "add", "api", "backend,shared"); got != "Tags for api (api): backend, shared\n" {
+		t.Fatalf("tag add = %q", got)
+	}
+	run("tag", "add", "web", "shared")
+	if got := run("tag", "remove", "web", "shared"); got != "Tags for web (web): none\n" {
+		t.Fatalf("tag remove = %q", got)
+	}
+	if got := run("tag", "list"); got != "backend: api\nshared: api\n(untagged): web\n" {
+		t.Fatalf("list = %q", got)
+	}
+	// Repositories missing on disk are reported as failures, proving the selection.
+	out.Reset()
+	err = Run(context.Background(), []string{"update", "--tag", "backend"}, &out)
+	if err == nil || !strings.Contains(out.String(), "failed api") || strings.Contains(out.String(), "web") {
+		t.Fatalf("update --tag: %v: %s", err, &out)
+	}
+	out.Reset()
+	if err := Run(context.Background(), []string{"update", "--tag", "typo"}, &out); err == nil || !strings.Contains(err.Error(), "typo") {
+		t.Fatalf("update with unknown tag: %v", err)
+	}
+	if got := run("integrate"); !strings.Contains(got, "No integrations enabled.") {
+		t.Fatalf("integrate without tools = %q", got)
+	}
+	if got := run("integrate", "claude"); got != "created CLAUDE.md (claude): imports agents.md\n" {
+		t.Fatalf("integrate claude = %q", got)
+	}
+	if got := run("integrate", "--list"); !strings.Contains(got, "enabled claude (CLAUDE.md)") || !strings.Contains(got, "disabled gemini (GEMINI.md)") {
+		t.Fatalf("integrate --list = %q", got)
+	}
+	if got := run("integrate", "--remove", "claude"); got != "removed CLAUDE.md (claude): only contained the amr-workspace import\n" {
+		t.Fatalf("integrate --remove = %q", got)
+	}
+}
+
+func TestInitWithIntegrations(t *testing.T) {
+	root := t.TempDir()
+	var out bytes.Buffer
+	if err := Run(context.Background(), []string{"init", root, "--integrate", "gemini"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "created GEMINI.md (gemini)") {
+		t.Fatalf("output = %s", &out)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "GEMINI.md"))
+	if err != nil || !strings.Contains(string(data), "@./agents.md") {
+		t.Fatalf("GEMINI.md = %q, %v", data, err)
 	}
 }

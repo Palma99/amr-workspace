@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -16,15 +18,18 @@ type Config struct {
 	Version      int          `mapstructure:"version"`
 	Name         string       `mapstructure:"name"`
 	Repositories []Repository `mapstructure:"repositories"`
+	// Integrations lists the agent tools whose instruction files point to agents.md.
+	Integrations []string `mapstructure:"integrations"`
 }
 
 type Repository struct {
-	Name        string `mapstructure:"name"`
-	Path        string `mapstructure:"path"`
-	URL         string `mapstructure:"url"`
-	Description string `mapstructure:"description"`
-	Type        string `mapstructure:"type"`
-	Target      string `mapstructure:"target"`
+	Name        string   `mapstructure:"name"`
+	Path        string   `mapstructure:"path"`
+	URL         string   `mapstructure:"url"`
+	Description string   `mapstructure:"description"`
+	Type        string   `mapstructure:"type"`
+	Target      string   `mapstructure:"target"`
+	Tags        []string `mapstructure:"tags"`
 }
 
 // LoadConfig reads only the workspace's configuration, without global Viper state.
@@ -38,6 +43,10 @@ func LoadConfig(root string) (Config, error) {
 	if err := v.Unmarshal(&config); err != nil {
 		return Config{}, fmt.Errorf("decode workspace config: %w", err)
 	}
+	for i := range config.Repositories {
+		config.Repositories[i].Tags = NormalizeTags(config.Repositories[i].Tags)
+	}
+	config.Integrations = normalizeIntegrations(config.Integrations)
 	if err := config.validate(); err != nil {
 		return Config{}, err
 	}
@@ -69,9 +78,52 @@ func (config Config) validate() error {
 		if repo.Type != "symlink" && repo.Target != "" {
 			return fmt.Errorf("repository target requires type symlink")
 		}
+		for _, tag := range repo.Tags {
+			if err := ValidateTag(tag); err != nil {
+				return fmt.Errorf("repository %q: %w", repo.Name, err)
+			}
+		}
 		seen[key] = true
 	}
+	for _, name := range config.Integrations {
+		if _, ok := findIntegration(name); !ok {
+			return fmt.Errorf("unsupported integration %q: use %s", name, strings.Join(IntegrationNames(), ", "))
+		}
+	}
 	return nil
+}
+
+var validTag = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+// ValidateTag accepts lowercase letters, digits, dots, underscores and hyphens.
+func ValidateTag(tag string) error {
+	if !validTag.MatchString(tag) {
+		return fmt.Errorf("invalid tag %q: use lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit", tag)
+	}
+	return nil
+}
+
+// NormalizeTags lowercases, trims, sorts and deduplicates tags.
+func NormalizeTags(tags []string) []string {
+	var result []string
+	for _, tag := range tags {
+		if tag = strings.ToLower(strings.TrimSpace(tag)); tag != "" {
+			result = append(result, tag)
+		}
+	}
+	slices.Sort(result)
+	return slices.Compact(result)
+}
+
+func normalizeIntegrations(names []string) []string {
+	var result []string
+	for _, name := range names {
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+			result = append(result, name)
+		}
+	}
+	slices.Sort(result)
+	return slices.Compact(result)
 }
 
 func encodeConfig(config Config, previous []byte) ([]byte, error) {
@@ -94,9 +146,15 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 			entry["type"] = repo.Type
 			entry["target"] = repo.Target
 		}
+		if len(repo.Tags) > 0 {
+			entry["tags"] = repo.Tags
+		}
 		repos = append(repos, entry)
 	}
 	v.Set("repositories", repos)
+	if len(config.Integrations) > 0 || v.IsSet("integrations") {
+		v.Set("integrations", append([]string{}, config.Integrations...))
+	}
 	var output bytes.Buffer
 	if err := v.WriteConfigTo(&output); err != nil {
 		return nil, fmt.Errorf("encode workspace config: %w", err)

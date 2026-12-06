@@ -61,7 +61,7 @@ func (f *updateFixture) advance(t *testing.T) string {
 
 func collectUpdates(ctx context.Context, root string) ([]UpdateResult, error) {
 	var results []UpdateResult
-	err := Update(ctx, root, func(result UpdateResult) error {
+	err := Update(ctx, root, UpdateOptions{}, func(result UpdateResult) error {
 		results = append(results, result)
 		return nil
 	})
@@ -235,7 +235,7 @@ func TestUpdateEmptyAndCanceled(t *testing.T) {
 	if err := saveWorkspace(root, Config{Version: configVersion, Name: "workspace", Repositories: []Repository{{Name: "repo", Path: "repo"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Update(ctx, root, nil); !errors.Is(err, context.Canceled) {
+	if err := Update(ctx, root, UpdateOptions{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation error = %v", err)
 	}
 }
