@@ -21,10 +21,11 @@ const configVersion = 1
 const localConfigFile = "config.local.toml"
 
 type Config struct {
-	Version      int          `mapstructure:"version"`
-	Name         string       `mapstructure:"name"`
-	Repositories []Repository `mapstructure:"repositories"`
-	// Integrations lists the agent tools whose instruction files point to agents.md.
+	Version              int          `mapstructure:"version"`
+	Name                 string       `mapstructure:"name"`
+	Repositories         []Repository `mapstructure:"repositories"`
+	ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
+	// Integrations lists the agent tools whose instruction files point to AGENTS.md.
 	Integrations []string `mapstructure:"integrations"`
 }
 
@@ -117,11 +118,19 @@ func (config Config) validate() error {
 		return fmt.Errorf("invalid workspace name %q in config.toml", config.Name)
 	}
 	seen := make(map[string]bool)
+	for _, excluded := range config.ExcludedRepositories {
+		if _, err := exclusionPath(excluded); err != nil {
+			return err
+		}
+	}
 	for _, repo := range config.Repositories {
 		if strings.TrimSpace(repo.Name) == "" || !filepath.IsLocal(repo.Path) || path.Clean(repo.Path) == "." || strings.ContainsAny(repo.Path, "\\\n\r") {
 			return fmt.Errorf("invalid repository entry: name and workspace-relative path are required")
 		}
 		key := path.Clean(repo.Path)
+		if isExcluded(repo.Path, config.ExcludedRepositories) {
+			return fmt.Errorf("repository path %q is excluded: use exclude --remove first", repo.Path)
+		}
 		if seen[key] {
 			return fmt.Errorf("duplicate repository path %q", repo.Path)
 		}
@@ -190,6 +199,9 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 	}
 	v.Set("version", config.Version)
 	v.Set("name", config.Name)
+	if len(config.ExcludedRepositories) > 0 || v.IsSet("excluded_repositories") {
+		v.Set("excluded_repositories", append([]string{}, config.ExcludedRepositories...))
+	}
 	v = setRepositories(v, encodeRepositories(config.Repositories, false))
 	if len(config.Integrations) > 0 || v.IsSet("integrations") {
 		v.Set("integrations", append([]string{}, config.Integrations...))
@@ -244,7 +256,9 @@ func writeViper(v *viper.Viper) ([]byte, error) {
 	if err := v.WriteConfigTo(&output); err != nil {
 		return nil, fmt.Errorf("encode workspace config: %w", err)
 	}
-	return output.Bytes(), nil
+	// An empty document must still be written: nil means "leave unchanged" to
+	// workspaceWrite, which would retain the last removed local repository.
+	return append([]byte{}, output.Bytes()...), nil
 }
 
 func encodeRepositories(all []Repository, local bool) []map[string]any {

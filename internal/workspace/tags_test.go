@@ -52,7 +52,7 @@ func TestTagsAreNormalizedAndRendered(t *testing.T) {
 	if want := []string{"frontend", "shared"}; !reflect.DeepEqual(repo.Tags, want) {
 		t.Fatalf("tags = %v, want %v", repo.Tags, want)
 	}
-	index, err := os.ReadFile(filepath.Join(root, "agents.md"))
+	index, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

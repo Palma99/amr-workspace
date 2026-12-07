@@ -64,7 +64,7 @@ func Find(start string) (string, error) {
 	}
 	for {
 		config, configErr := os.Stat(filepath.Join(dir, "config.toml"))
-		index, indexErr := os.Stat(filepath.Join(dir, "agents.md"))
+		index, indexErr := os.Stat(filepath.Join(dir, "AGENTS.md"))
 		if configErr == nil && !config.IsDir() && indexErr == nil && !index.IsDir() {
 			if _, err := LoadConfig(dir); err != nil {
 				return "", err

@@ -103,12 +103,12 @@ func TestTeamWorkflow(t *testing.T) {
 	if !strings.Contains(readTestFile(t, filepath.Join(lead, ".git", "info", "exclude")), "/scratch/") {
 		t.Fatal("local repository not excluded for this clone")
 	}
-	if index := readTestFile(t, filepath.Join(lead, "agents.md")); strings.Contains(index, "scratch") {
+	if index := readTestFile(t, filepath.Join(lead, "AGENTS.md")); strings.Contains(index, "scratch") {
 		t.Fatalf("shared index lists a local repository: %s", index)
 	}
 	gitCommand(t, "-C", lead, "add", ".")
 	staged := gitCommand(t, "-C", lead, "diff", "--cached", "--name-only")
-	if staged != ".gitignore\nCLAUDE.md\nagents.md\nconfig.toml" {
+	if staged != ".gitignore\nAGENTS.md\nCLAUDE.md\nconfig.toml" {
 		t.Fatalf("staged files = %q", staged)
 	}
 	gitCommand(t, "-C", lead, "commit", "-qm", "workspace")

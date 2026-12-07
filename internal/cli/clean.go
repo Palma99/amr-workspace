@@ -14,7 +14,7 @@ func newCleanCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "clean",
 		Short: "Remove AMR workspace files while keeping projects",
-		Long: "Remove config.toml and generated content from agents.md, preserving custom instructions.\n" +
+		Long: "Remove config.toml and generated content from AGENTS.md, preserving custom instructions.\n" +
 			"Remove empty agents/, docs/ and repositories/ directories; keep projects, links and other content.\n" +
 			"Run from the workspace root. Use --dry-run to preview without changing files.",
 		Args: cobra.NoArgs,

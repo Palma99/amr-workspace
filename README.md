@@ -37,7 +37,7 @@ my-workspace/
 ├── agents/
 ├── docs/
 ├── config.toml
-├── agents.md
+├── AGENTS.md
 ├── .gitignore
 └── repositories/
 ```
@@ -141,6 +141,32 @@ il progetto originale, occorre aggiornare il collegamento e il relativo `target`
 Esegui i comandi AMR dalla cartella del workspace: dentro un link, l'ambiente
 potrebbe risolvere la directory corrente nel percorso esterno originale.
 
+## Escludere un repository
+
+```sh
+amr-workspace exclude backend
+amr-workspace exclude apps/esperimenti
+# Anche alla prima inizializzazione (flag ripetibile):
+amr-workspace init --recursive --exclude apps/esperimenti
+# Per annullare l'esclusione, usa il percorso salvato:
+amr-workspace exclude apps/esperimenti --remove
+amr-workspace init --recursive
+```
+
+`exclude` accetta il nome di un repository registrato oppure un percorso relativo
+alla radice del workspace, anche non ancora presente. I nomi ambigui richiedono
+il percorso. Salva i percorsi in `excluded_repositories` in `config.toml`, condiviso
+con il team, e rimuove le registrazioni corrispondenti da configurazione e indice.
+Le directory escluse e tutti i loro discendenti vengono saltati prima della scansione
+Git, anche con `--recursive` e `--with-descriptions`. I file dei repository restano
+intatti e i percorsi esclusi sono ignorati anche dal Git del workspace.
+
+I percorsi sono letterali: non sono ammessi glob, percorsi assoluti o esterni al
+workspace. Ripetere un'esclusione non aggiunge duplicati. `--remove` toglie solo
+la regola con quel percorso; eventuali regole su directory superiori restano attive.
+Per registrare nuovamente il progetto occorre poi eseguire `init`; i collegamenti
+simbolici richiedono invece di ripristinare la loro voce in `config.local.toml`.
+
 ## Riorganizzare i repository esistenti
 
 Esegui questi comandi dalla radice di un workspace già inizializzato:
@@ -169,7 +195,7 @@ Il riepilogo distingue `planned`, `moved`, `unchanged`, `skipped` e `blocked`.
 
 Lo spostamento conserva storia Git, modifiche staged e unstaged e file non tracciati.
 Al termine aggiorna i percorsi nella configurazione e nella sezione gestita di
-`agents.md`, preservando nomi, descrizioni, URL e istruzioni personalizzate.
+`AGENTS.md`, preservando nomi, descrizioni, URL e istruzioni personalizzate.
 Se uno spostamento o il salvataggio finale fallisce, tenta di riportare i repository
 già spostati nei percorsi originali, riportando eventuali errori di ripristino.
 Le cartelle intermedie rimaste vuote, come `apps/`, vengono conservate.
@@ -188,7 +214,7 @@ amr-workspace clean
 ```
 
 `clean` rimuove `config.toml`, inclusi l'elenco dei progetti e le descrizioni salvate.
-Rimuove anche `agents.md` quando contiene solo il template generato. Se contiene
+Rimuove anche `AGENTS.md` quando contiene solo il template generato. Se contiene
 istruzioni personalizzate, elimina la sezione gestita dell'indice e conserva il
 testo dell'utente. Il testo iniziale del template viene eliminato solo se ancora
 riconoscibile: boilerplate modificato o proveniente da altri template viene
@@ -203,7 +229,7 @@ con `reorganize` restano nella posizione attuale.
 La pulizia richiede una configurazione AMR valida nella directory corrente;
 non cerca né pulisce workspace nelle directory superiori. Non disinstalla la CLI.
 Se la rimozione della configurazione fallisce dopo la modifica dell'indice, tenta
-di ripristinare `agents.md` com'era prima dell'operazione.
+di ripristinare `AGENTS.md` com'era prima dell'operazione.
 
 Vengono rimossi anche `config.local.toml`, `agents.local.md` e i blocchi gestiti di
 `.gitignore` e `.git/info/exclude`; `.gitignore` viene eliminato solo se non contiene
@@ -239,7 +265,7 @@ Con `--tag` vengono aggiornati solo i repository che hanno almeno uno dei tag
 indicati, per esempio `amr-workspace update --tag backend,shared`. Un tag che non
 corrisponde a nessun repository produce un errore, per evidenziare i refusi.
 
-`create` e `init` generano `agents.md` dal template incorporato
+`create` e `init` generano `AGENTS.md` dal template incorporato
 [`internal/bootstrap/templates/agents.md`](internal/bootstrap/templates/agents.md)
 usando `text/template` di Go. La variabile `{{ .WorkspaceName }}` contiene il nome
 del workspace e `{{ .Repositories }}` l'elenco per l'indice. Il file generato include la struttura, le indicazioni per lavorare
@@ -271,7 +297,7 @@ Sono ammessi lettere, cifre, punti, trattini e underscore, con una lettera o una
 cifra iniziale. In `config.toml` compaiono come `tags = ["backend", "shared"]`
 nella voce del repository e possono essere modificati anche a mano.
 
-Nell'indice di `agents.md` ogni repository riporta i suoi tag e, se ne esiste
+Nell'indice di `AGENTS.md` ogni repository riporta i suoi tag e, se ne esiste
 almeno uno, la sezione gestita include l'elenco "Repositories by tag", che indica
 all'agente da quali repository partire quando un'attività riguarda un'area.
 `update --tag` usa gli stessi tag per selezionare i repository da aggiornare.
@@ -279,13 +305,13 @@ all'agente da quali repository partire quando un'attività riguarda un'area.
 ## Integrazione con i tool di agenti
 
 Ogni tool di agenti legge il proprio file di istruzioni nella radice del progetto.
-`integrate` crea questi file in modo che carichino `agents.md`, senza duplicarlo:
+`integrate` crea questi file in modo che carichino `AGENTS.md`, senza duplicarlo:
 
 | Nome     | File        | Tool                                          | Contenuto                         |
 | -------- | ----------- | --------------------------------------------- | --------------------------------- |
-| `agents` | `AGENTS.md` | Codex, Cursor, GitHub Copilot e altri         | link simbolico a `agents.md`      |
-| `claude` | `CLAUDE.md` | Claude Code                                   | import `@agents.md`               |
-| `gemini` | `GEMINI.md` | Gemini CLI                                    | import `@./agents.md`             |
+| `agents` | `AGENTS.md` | Codex, Cursor, GitHub Copilot e altri         | indice principale, già disponibile      |
+| `claude` | `CLAUDE.md` | Claude Code                                   | import `@AGENTS.md`               |
+| `gemini` | `GEMINI.md` | Gemini CLI                                    | import `@./AGENTS.md`             |
 
 ```sh
 amr-workspace create my-workspace --integrate claude,agents
@@ -303,9 +329,9 @@ e `amr-workspace:integration:end`. `--remove` toglie solo quel blocco, ed elimin
 il file se non contiene altro. Prima di scrivere viene controllato tutto: marcatori
 malformati o link simbolici non creati da AMR bloccano il comando senza modifiche.
 
-Sui file system che non distinguono maiuscole e minuscole, come quello predefinito
-di macOS, `AGENTS.md` e `agents.md` sono lo stesso file: l'integrazione `agents` è
-quindi già soddisfatta e non crea nulla. Altrove crea il link `AGENTS.md -> agents.md`.
+`AGENTS.md` è sempre l’indice principale del workspace. L’integrazione `agents`
+è già soddisfatta e non crea file o collegamenti aggiuntivi; rimuoverla non elimina
+l’indice.
 
 `clean` rimuove anche i blocchi e i link creati dalle integrazioni, conservando
 il resto del contenuto dei file.
@@ -319,7 +345,7 @@ indipendente con la propria storia.
 | File                  | Condiviso | Contenuto                                               |
 | --------------------- | --------- | ------------------------------------------------------- |
 | `config.toml`         | sì        | nome, repository con URL condivisibile, tag, integrazioni |
-| `agents.md`           | sì        | indice dei repository condivisi e istruzioni per gli agenti |
+| `AGENTS.md`           | sì        | indice dei repository condivisi e istruzioni per gli agenti |
 | `agents/`, `docs/`    | sì        | skill, strumenti e documentazione del team              |
 | `CLAUDE.md`, `GEMINI.md` | sì     | integrazioni con i tool di agenti                       |
 | `.gitignore`          | sì        | esclude i repository condivisi e i file locali          |

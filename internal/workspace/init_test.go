@@ -46,7 +46,7 @@ func TestInitDiscoversRepositoriesInPlace(t *testing.T) {
 	before := gitCommand(t, "-C", api, "status", "--porcelain")
 	web := filepath.Join(root, "web")
 	gitCommand(t, "init", "-q", web) // Repositories without a remote remain valid.
-	writeTestFile(t, filepath.Join(root, "agents.md"), "# Custom instructions\nKeep this exactly.\n")
+	writeTestFile(t, filepath.Join(root, "AGENTS.md"), "# Custom instructions\nKeep this exactly.\n")
 	if _, err := Init(context.Background(), root, InitOptions{Name: "existing"}); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestInitDiscoversRepositoriesInPlace(t *testing.T) {
 	if config.Repositories[0].Path != "api" || config.Repositories[0].URL != "https://example.com/team/api.git" || config.Repositories[1].Path != "web" || config.Repositories[1].URL != "" {
 		t.Fatalf("unexpected repositories: %+v", config.Repositories)
 	}
-	index := readTestFile(t, filepath.Join(root, "agents.md"))
+	index := readTestFile(t, filepath.Join(root, "AGENTS.md"))
 	if !strings.HasPrefix(index, "# Custom instructions\nKeep this exactly.\n") || !strings.Contains(index, "[api](api/)") || strings.Contains(index, "https:") {
 		t.Fatalf("unexpected index: %s", index)
 	}
@@ -133,7 +133,7 @@ description = "API and business logic"
 [custom]
 enabled = true
 `)
-	writeTestFile(t, filepath.Join(root, "agents.md"), "Custom instructions.\n"+indexStart+"\nstale entry\n"+indexEnd+"\nFooter.\n")
+	writeTestFile(t, filepath.Join(root, "AGENTS.md"), "Custom instructions.\n"+indexStart+"\nstale entry\n"+indexEnd+"\nFooter.\n")
 	if _, err := Init(context.Background(), root, InitOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,14 +145,14 @@ enabled = true
 	if !strings.Contains(configText, "[custom]") || !strings.Contains(configText, "enabled = true") {
 		t.Fatal("custom config was lost")
 	}
-	index := readTestFile(t, filepath.Join(root, "agents.md"))
+	index := readTestFile(t, filepath.Join(root, "AGENTS.md"))
 	if !strings.HasPrefix(index, "Custom instructions.\n") || !strings.HasSuffix(index, "\nFooter.\n") || !strings.Contains(index, "[backend](backend/) — API and business logic") || strings.Contains(index, "stale entry") {
 		t.Fatalf("unexpected refreshed index: %s", index)
 	}
 	if _, err := Init(context.Background(), root, InitOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if next := readTestFile(t, filepath.Join(root, "agents.md")); next != index {
+	if next := readTestFile(t, filepath.Join(root, "AGENTS.md")); next != index {
 		t.Fatal("repeated init duplicated or changed index entries")
 	}
 	if next := readTestFile(t, filepath.Join(root, "config.toml")); next != configText {
@@ -176,11 +176,11 @@ func TestInitConflictsDoNotOverwriteFiles(t *testing.T) {
 			case "unrelated config":
 				writeTestFile(t, filepath.Join(root, "config.toml"), "unrelated = true\n")
 			case "index directory":
-				if err := os.Mkdir(filepath.Join(root, "agents.md"), 0755); err != nil {
+				if err := os.Mkdir(filepath.Join(root, "AGENTS.md"), 0755); err != nil {
 					t.Fatal(err)
 				}
 			case "invalid markers":
-				writeTestFile(t, filepath.Join(root, "agents.md"), "Keep me\n"+indexStart+"\n")
+				writeTestFile(t, filepath.Join(root, "AGENTS.md"), "Keep me\n"+indexStart+"\n")
 			case "docs file":
 				writeTestFile(t, filepath.Join(root, "docs"), "Not a directory")
 			}
@@ -212,7 +212,7 @@ func TestAddToInitializedWorkspaceAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Invalid index markers must prevent config changes and roll back the new clone.
-	writeTestFile(t, filepath.Join(root, "agents.md"), indexStart)
+	writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
 	before := readTestFile(t, filepath.Join(root, "config.toml"))
 	other := filepath.Join(t.TempDir(), "other.git")
 	gitCommand(t, "init", "--bare", other)

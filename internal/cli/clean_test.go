@@ -24,7 +24,7 @@ func TestCleanCommand(t *testing.T) {
 	if !strings.Contains(out.String(), "remove config.toml") || !strings.Contains(out.String(), "Dry run: no files changed.") {
 		t.Fatalf("dry run output: %s", &out)
 	}
-	if _, err := os.Stat(filepath.Join(root, "agents.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
 		t.Fatal("dry run removed index")
 	}
 	out.Reset()

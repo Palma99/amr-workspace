@@ -16,7 +16,11 @@ const gitignoreEnd = "# amr-workspace:end"
 // repositories go in .git/info/exclude instead, so .gitignore stays the same
 // for every member of the team.
 func gitignorePatterns(config Config) []string {
-	return append([]string{"/" + localConfigFile, "/" + localIndexFile, "/repositories/"}, repositoryPatterns(config.Repositories, false)...)
+	patterns := append([]string{"/" + localConfigFile, "/" + localIndexFile, "/repositories/"}, repositoryPatterns(config.Repositories, false)...)
+	for _, excluded := range config.ExcludedRepositories {
+		patterns = append(patterns, "/"+gitignoreEscape(path.Clean(excluded))+"/")
+	}
+	return patterns
 }
 
 func repositoryPatterns(repos []Repository, local bool) []string {

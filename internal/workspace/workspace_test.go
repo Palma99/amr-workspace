@@ -15,12 +15,12 @@ func TestCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"agents", "docs", "repositories", "config.toml", "agents.md"} {
+	for _, path := range []string{"agents", "docs", "repositories", "config.toml", "AGENTS.md"} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Errorf("missing %s: %v", path, err)
 		}
 	}
-	index, err := os.ReadFile(filepath.Join(root, "agents.md"))
+	index, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestAddLocalRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	indexPath := filepath.Join(root, "agents.md")
+	indexPath := filepath.Join(root, "AGENTS.md")
 	initial, err := os.ReadFile(indexPath)
 	if err != nil {
 		t.Fatal(err)

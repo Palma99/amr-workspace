@@ -48,7 +48,7 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 	if err != nil {
 		return err
 	}
-	indexState, err := readState(filepath.Join(root, "agents.md"))
+	indexState, err := readState(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 		} else if !bytes.Equal(remaining, indexState.data) {
 			action, message = CleanUpdate, "remove AMR index content; preserve custom instructions"
 		}
-		results = append(results, CleanResult{Path: "agents.md", Action: action, Message: message})
+		results = append(results, CleanResult{Path: "AGENTS.md", Action: action, Message: message})
 	}
 	var emptyDirectories []int
 	for _, name := range []string{"agents", "docs", "repositories"} {
@@ -157,7 +157,7 @@ func cleanIndex(config Config, original []byte) ([]byte, error) {
 		return original, nil
 	}
 	if start < 0 || end < start || strings.Count(text, indexStart) != 1 || strings.Count(text, indexEnd) != 1 {
-		return nil, fmt.Errorf("invalid repository index markers in agents.md; no files removed")
+		return nil, fmt.Errorf("invalid repository index markers in AGENTS.md; no files removed")
 	}
 	generated, err := renderIndex(config, nil, false)
 	if err != nil {
@@ -183,7 +183,7 @@ func cleanIndex(config Config, original []byte) ([]byte, error) {
 }
 
 func applyCleanMetadata(ctx context.Context, root string, configState, indexState fileState, remaining []byte, remove func(string) error) error {
-	for name, expected := range map[string]fileState{"config.toml": configState, "agents.md": indexState} {
+	for name, expected := range map[string]fileState{"config.toml": configState, "AGENTS.md": indexState} {
 		current, err := readState(filepath.Join(root, name))
 		if err != nil {
 			return err
@@ -195,7 +195,7 @@ func applyCleanMetadata(ctx context.Context, root string, configState, indexStat
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	indexPath := filepath.Join(root, "agents.md")
+	indexPath := filepath.Join(root, "AGENTS.md")
 	changed := indexState.exists && (remaining == nil || !bytes.Equal(remaining, indexState.data))
 	if changed {
 		var err error
@@ -214,7 +214,7 @@ func applyCleanMetadata(ctx context.Context, root string, configState, indexStat
 	}
 	if err != nil && changed {
 		if rollbackErr := atomicWrite(indexPath, indexState.data, indexState.mode); rollbackErr != nil {
-			return errors.Join(err, fmt.Errorf("restore agents.md: %w", rollbackErr))
+			return errors.Join(err, fmt.Errorf("restore AGENTS.md: %w", rollbackErr))
 		}
 	}
 	return err

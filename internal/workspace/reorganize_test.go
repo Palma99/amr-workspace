@@ -38,7 +38,7 @@ func TestReorganizeDryRunMoveAndRepeat(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	indexPath, configPath := filepath.Join(root, "agents.md"), filepath.Join(root, "config.toml")
+	indexPath, configPath := filepath.Join(root, "AGENTS.md"), filepath.Join(root, "config.toml")
 	writeTestFile(t, indexPath, readTestFile(t, indexPath)+"\nCustom footer.\n")
 	originalIndex, originalConfig := readTestFile(t, indexPath), readTestFile(t, configPath)
 	configStat, err := os.Stat(configPath)
@@ -150,9 +150,9 @@ func TestReorganizeConflictsPreventAllMoves(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario == "invalid index" {
-				writeTestFile(t, filepath.Join(root, "agents.md"), indexStart)
+				writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
 			}
-			beforeConfig, beforeIndex := readTestFile(t, filepath.Join(root, "config.toml")), readTestFile(t, filepath.Join(root, "agents.md"))
+			beforeConfig, beforeIndex := readTestFile(t, filepath.Join(root, "config.toml")), readTestFile(t, filepath.Join(root, "AGENTS.md"))
 			for _, dry := range []bool{true, false} {
 				if _, err := collectReorganization(context.Background(), start, dry); err == nil {
 					t.Fatalf("accepted conflict (dry run %v)", dry)
@@ -161,7 +161,7 @@ func TestReorganizeConflictsPreventAllMoves(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(root, "ready", ".git")); err != nil {
 				t.Fatal("conflict moved a repository")
 			}
-			if readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "agents.md")) != beforeIndex {
+			if readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "AGENTS.md")) != beforeIndex {
 				t.Fatal("conflict changed metadata")
 			}
 		})

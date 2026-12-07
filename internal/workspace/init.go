@@ -12,6 +12,7 @@ import (
 type InitOptions struct {
 	Name      string
 	Recursive bool
+	Exclude   []string
 	Describe  func(Repository) (string, error)
 	// Integrations are enabled in addition to those already configured.
 	Integrations []string
@@ -45,10 +46,17 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 		config.Name = options.Name
 	}
 	config.Integrations = normalizeIntegrations(append(config.Integrations, options.Integrations...))
+	for _, reference := range options.Exclude {
+		excluded, err := exclusionPath(reference)
+		if err != nil {
+			return "", err
+		}
+		addExclusion(&config, excluded)
+	}
 	if err := config.validate(); err != nil {
 		return "", fmt.Errorf("%w (use --name to choose a valid workspace name)", err)
 	}
-	discovered, err := discover(ctx, root, options.Recursive)
+	discovered, err := discover(ctx, root, options.Recursive, config.ExcludedRepositories...)
 	if err != nil {
 		return "", err
 	}
@@ -128,7 +136,7 @@ func ensureDirectory(dir string) (bool, error) {
 	return false, nil
 }
 
-func discover(ctx context.Context, root string, recursive bool) ([]Repository, error) {
+func discover(ctx context.Context, root string, recursive bool, excluded ...string) ([]Repository, error) {
 	var result []Repository
 	var visit func(string) error
 	visit = func(dir string) error {
@@ -144,6 +152,13 @@ func discover(ctx context.Context, root string, recursive bool) ([]Repository, e
 				continue
 			}
 			candidate := filepath.Join(dir, entry.Name())
+			relative, err := filepath.Rel(root, candidate)
+			if err != nil {
+				return err
+			}
+			if isExcluded(filepath.ToSlash(relative), excluded) {
+				continue
+			}
 			repo, found, err := inspectRepository(ctx, root, candidate)
 			if err != nil {
 				return err

@@ -15,7 +15,7 @@ func newSyncCommand() *cobra.Command {
 		Use:   "sync",
 		Short: "Clone missing repositories and refresh workspace files",
 		Long: "Make this working copy match the workspace configuration, for example after a git pull.\n" +
-			"Clone missing repositories, re-create missing local links, and refresh agents.md, .gitignore\n" +
+			"Clone missing repositories, re-create missing local links, and refresh AGENTS.md, .gitignore\n" +
 			"and agent integration files. Existing repositories are never moved or deleted.\n" +
 			"Use --update to also pull repositories that are present, and --tag to select repositories.",
 		Args: cobra.NoArgs,

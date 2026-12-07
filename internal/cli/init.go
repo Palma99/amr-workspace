@@ -53,8 +53,9 @@ func newInitCommand() *cobra.Command {
 		},
 	}
 	command.Flags().BoolVar(&options.Recursive, "recursive", false, "Search nested directories, stopping at each Git repository")
+	command.Flags().StringArrayVar(&options.Exclude, "exclude", nil, "Persistently exclude a workspace-relative repository path (repeatable)")
 	command.Flags().StringVar(&options.Name, "name", "", "Workspace name (defaults to the directory name)")
-	command.Flags().StringSliceVar(&options.Integrations, "integrate", nil, "Agent tools whose instruction files load agents.md: "+integrationList())
+	command.Flags().StringSliceVar(&options.Integrations, "integrate", nil, "Agent tools whose instruction files load AGENTS.md: "+integrationList())
 	command.Flags().BoolVar(&withDescriptions, "with-descriptions", false, "Prompt for each discovered repository's description (empty uses the index placeholder)")
 	return command
 }

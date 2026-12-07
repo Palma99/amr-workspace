@@ -15,7 +15,7 @@ func newTagCommand() *cobra.Command {
 		Use:   "tag",
 		Short: "Group repositories with tags",
 		Long: "Group related repositories with tags, such as backend or mobile.\n" +
-			"Tags appear in the agents.md index and select repositories for update --tag.\n" +
+			"Tags appear in the AGENTS.md index and select repositories for update --tag.\n" +
 			"Identify a repository by its name or by its workspace-relative path.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },

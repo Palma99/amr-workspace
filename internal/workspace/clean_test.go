@@ -15,7 +15,7 @@ func TestCleanGeneratedWorkspaceAndDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	beforeConfig := readTestFile(t, filepath.Join(root, "config.toml"))
-	beforeIndex := readTestFile(t, filepath.Join(root, "agents.md"))
+	beforeIndex := readTestFile(t, filepath.Join(root, "AGENTS.md"))
 	beforeInfo, err := os.Stat(filepath.Join(root, "config.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestCleanGeneratedWorkspaceAndDryRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 6 || readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "agents.md")) != beforeIndex {
+	if len(results) != 6 || readTestFile(t, filepath.Join(root, "config.toml")) != beforeConfig || readTestFile(t, filepath.Join(root, "AGENTS.md")) != beforeIndex {
 		t.Fatalf("dry run changed metadata: %+v", results)
 	}
 	if info, err := os.Stat(filepath.Join(root, "config.toml")); err != nil || !info.ModTime().Equal(beforeInfo.ModTime()) {
@@ -88,7 +88,7 @@ func TestCleanPreservesCustomInstructions(t *testing.T) {
 	for _, scenario := range []string{"existing instructions", "appended instructions", "edited template", "no markers"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
-			indexPath := filepath.Join(root, "agents.md")
+			indexPath := filepath.Join(root, "AGENTS.md")
 			if scenario == "existing instructions" {
 				writeTestFile(t, indexPath, "# My instructions\nKeep this.\n")
 			}
@@ -124,7 +124,7 @@ func TestCleanInvalidMarkersAndMetadataLinksDoNotWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			indexPath, configPath := filepath.Join(root, "agents.md"), filepath.Join(root, "config.toml")
+			indexPath, configPath := filepath.Join(root, "AGENTS.md"), filepath.Join(root, "config.toml")
 			switch scenario {
 			case "invalid markers":
 				writeTestFile(t, indexPath, "Keep this\n"+indexStart)
@@ -159,7 +159,7 @@ func TestCleanRollbackOnConfigRemovalFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	indexPath, configPath := filepath.Join(root, "agents.md"), filepath.Join(root, "config.toml")
+	indexPath, configPath := filepath.Join(root, "AGENTS.md"), filepath.Join(root, "config.toml")
 	if err := os.Chmod(indexPath, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -202,13 +202,13 @@ func TestCleanRequiresWorkspaceRootAndHandlesMissingIndex(t *testing.T) {
 	if err := Clean(ctx, root, CleanOptions{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
 	}
-	if err := os.Remove(filepath.Join(root, "agents.md")); err != nil {
+	if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
 	if err := Clean(context.Background(), root, CleanOptions{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "config.toml")); !os.IsNotExist(err) {
-		t.Fatal("clean left config.toml when agents.md was missing")
+		t.Fatal("clean left config.toml when AGENTS.md was missing")
 	}
 }

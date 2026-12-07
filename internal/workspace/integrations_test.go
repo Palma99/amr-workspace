@@ -8,23 +8,24 @@ import (
 	"testing"
 )
 
-// checkAgentsIntegration accepts both outcomes for AGENTS.md: a link on
-// case-sensitive file systems, agents.md itself on case-insensitive ones.
+// checkAgentsIntegration requires a regular index, never a self-referencing link.
 func checkAgentsIntegration(t *testing.T, root string) {
 	t.Helper()
-	path := filepath.Join(root, "AGENTS.md")
-	info, err := os.Lstat(path)
+	info, err := os.Lstat(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
-		t.Fatalf("AGENTS.md missing: %v", err)
+		t.Fatal(err)
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		if target, err := os.Readlink(path); err != nil || target != "agents.md" {
-			t.Fatalf("AGENTS.md link = %q, %v", target, err)
+	if !info.Mode().IsRegular() {
+		t.Fatal("AGENTS.md must be a regular index file")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), "AGENTS.md") && entry.Name() != "AGENTS.md" {
+			t.Fatalf("index has incorrect case: %s", entry.Name())
 		}
-		return
-	}
-	if same, err := sameAsIndex(root, path); err != nil || !same {
-		t.Fatalf("AGENTS.md is a separate file: %v", err)
 	}
 }
 
@@ -53,7 +54,7 @@ func TestCreateWithIntegrations(t *testing.T) {
 		t.Fatalf("results = %+v", results)
 	}
 	checkAgentsIntegration(t, root)
-	if got := readFile(t, filepath.Join(root, "CLAUDE.md")); got != integrationStart+"\n@agents.md\n"+integrationEnd+"\n" {
+	if got := readFile(t, filepath.Join(root, "CLAUDE.md")); got != integrationStart+"\n@AGENTS.md\n"+integrationEnd+"\n" {
 		t.Fatalf("CLAUDE.md = %q", got)
 	}
 	config, err := LoadConfig(root)
@@ -79,7 +80,7 @@ func TestIntegratePreservesUserInstructions(t *testing.T) {
 	if err := Integrate(ctx, root, IntegrateOptions{Enable: []string{"claude", "gemini"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := custom + "\n" + integrationStart + "\n@agents.md\n" + integrationEnd + "\n"
+	want := custom + "\n" + integrationStart + "\n@AGENTS.md\n" + integrationEnd + "\n"
 	if got := readFile(t, claude); got != want {
 		t.Fatalf("CLAUDE.md = %q, want %q", got, want)
 	}
@@ -165,7 +166,7 @@ func TestCleanRemovesIntegrations(t *testing.T) {
 	if !strings.Contains(report, "CLAUDE.md:remove") || !strings.Contains(report, "GEMINI.md:update") {
 		t.Fatalf("report = %s", report)
 	}
-	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "agents.md", "config.toml"} {
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "config.toml"} {
 		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 			t.Errorf("%s should be removed: %v", name, err)
 		}

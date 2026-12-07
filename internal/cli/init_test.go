@@ -99,7 +99,7 @@ func TestInitIncompleteDescriptionsDoNotWrite(t *testing.T) {
 				if _, err := workspace.Init(context.Background(), root, workspace.InitOptions{}); err != nil {
 					t.Fatal(err)
 				}
-				for _, name := range []string{"config.toml", "agents.md"} {
+				for _, name := range []string{"config.toml", "AGENTS.md"} {
 					data, err := os.ReadFile(filepath.Join(root, name))
 					if err != nil {
 						t.Fatal(err)
@@ -112,7 +112,7 @@ func TestInitIncompleteDescriptionsDoNotWrite(t *testing.T) {
 			if !errors.Is(err, io.EOF) {
 				t.Fatalf("expected incomplete input error, got %v", err)
 			}
-			for _, name := range []string{"config.toml", "agents.md"} {
+			for _, name := range []string{"config.toml", "AGENTS.md"} {
 				data, err := os.ReadFile(filepath.Join(root, name))
 				if existing {
 					if err != nil || string(data) != before[name] {

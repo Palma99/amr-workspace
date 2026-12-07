@@ -51,9 +51,9 @@ func TestAddLink(t *testing.T) {
 	if repo.Type != "symlink" || repo.Target != canonicalSource || repo.Path != "repositories/external project" || repo.URL != "https://example.com/team/project.git" || repo.Description != "External service" {
 		t.Fatalf("unexpected registration: %+v", repo)
 	}
-	// Links are local to this machine: agents.local.md lists them, agents.md does not.
+	// Links are local to this machine: agents.local.md lists them, AGENTS.md does not.
 	index := readTestFile(t, filepath.Join(root, "agents.local.md"))
-	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") || strings.Contains(readTestFile(t, filepath.Join(root, "agents.md")), "external") {
+	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") || strings.Contains(readTestFile(t, filepath.Join(root, "AGENTS.md")), "external") {
 		t.Fatalf("missing index entry: %s", index)
 	}
 	if after := gitCommand(t, "-C", source, "status", "--porcelain"); after != before {
@@ -102,13 +102,13 @@ func TestAddLinkRejectsInvalidTargets(t *testing.T) {
 	// An ancestor repository would create a cycle back into the workspace.
 	gitCommand(t, "init", "-q", parent)
 	configBefore := readTestFile(t, filepath.Join(root, "config.toml"))
-	indexBefore := readTestFile(t, filepath.Join(root, "agents.md"))
+	indexBefore := readTestFile(t, filepath.Join(root, "AGENTS.md"))
 	for _, source := range []string{plain, bare, parent, filepath.Join(parent, "missing"), "https://example.com/repo.git"} {
 		if _, err := Add(context.Background(), root, source, AddOptions{Link: true}); err == nil {
 			t.Errorf("accepted invalid link target %q", source)
 		}
 	}
-	if readTestFile(t, filepath.Join(root, "config.toml")) != configBefore || readTestFile(t, filepath.Join(root, "agents.md")) != indexBefore {
+	if readTestFile(t, filepath.Join(root, "config.toml")) != configBefore || readTestFile(t, filepath.Join(root, "AGENTS.md")) != indexBefore {
 		t.Fatal("invalid link changed workspace metadata")
 	}
 	entries, err := os.ReadDir(filepath.Join(root, "repositories"))
@@ -125,7 +125,7 @@ func TestAddLinkRollbackPreservesSource(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "service")
 	gitCommand(t, "init", "-q", source)
 	writeTestFile(t, filepath.Join(source, "keep.txt"), "keep this")
-	writeTestFile(t, filepath.Join(root, "agents.md"), indexStart)
+	writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
 	before := readTestFile(t, filepath.Join(root, "config.toml"))
 	if _, err := Add(context.Background(), root, source, AddOptions{Link: true}); err == nil {
 		t.Fatal("expected metadata error")

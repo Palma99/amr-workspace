@@ -231,7 +231,7 @@ func TestTagAndIntegrateCommands(t *testing.T) {
 	if got := run("integrate"); !strings.Contains(got, "No integrations enabled.") {
 		t.Fatalf("integrate without tools = %q", got)
 	}
-	if got := run("integrate", "claude"); got != "created CLAUDE.md (claude): imports agents.md\n" {
+	if got := run("integrate", "claude"); got != "created CLAUDE.md (claude): imports AGENTS.md\n" {
 		t.Fatalf("integrate claude = %q", got)
 	}
 	if got := run("integrate", "--list"); !strings.Contains(got, "enabled claude (CLAUDE.md)") || !strings.Contains(got, "disabled gemini (GEMINI.md)") {
@@ -252,7 +252,7 @@ func TestInitWithIntegrations(t *testing.T) {
 		t.Fatalf("output = %s", &out)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "GEMINI.md"))
-	if err != nil || !strings.Contains(string(data), "@./agents.md") {
+	if err != nil || !strings.Contains(string(data), "@./AGENTS.md") {
 		t.Fatalf("GEMINI.md = %q, %v", data, err)
 	}
 }

@@ -15,8 +15,8 @@ func newIntegrateCommand() *cobra.Command {
 	var list bool
 	command := &cobra.Command{
 		Use:   "integrate [tool]...",
-		Short: "Make agent tools load the agents.md index",
-		Long: "Enable agent tools so that their instruction file at the workspace root loads agents.md.\n" +
+		Short: "Make agent tools load the AGENTS.md index",
+		Long: "Enable agent tools so that their instruction file at the workspace root loads AGENTS.md.\n" +
 			integrationHelp() + "\n" +
 			"Existing instruction files keep their content: only a marked block is added or removed.\n" +
 			"Without arguments, re-create the files of the enabled tools. Use --list to show them.",
