@@ -1,36 +1,36 @@
 # Agent Multi Repo Workspace
 
-CLI in Go per creare workspace con più repository dedicati allo sviluppo con agenti.
+A Go CLI for creating multi-repository workspaces for development with coding agents.
 
-La CLI usa [Cobra](https://github.com/spf13/cobra) per comandi, help e completion
-e [Viper](https://github.com/spf13/viper) per leggere e scrivere la configurazione TOML.
+The CLI uses [Cobra](https://github.com/spf13/cobra) for commands, help, and shell
+completion, and [Viper](https://github.com/spf13/viper) to read and write TOML configuration.
 
-## Requisiti
+## Requirements
 
-- Go 1.26 o successivo per compilare.
-- Git disponibile nel PATH per rilevare o aggiungere repository.
+- Go 1.26 or later to build the CLI.
+- Git available in your PATH to discover or add repositories.
 
-## Installazione
+## Installation
 
 ```sh
 go install ./cmd/amr-workspace
 ```
 
-Il binario viene installato in `GOBIN`, oppure in `$(go env GOPATH)/bin` se
-`GOBIN` non è impostato. Aggiungi questa directory al PATH.
+The binary is installed in `GOBIN`, or in `$(go env GOPATH)/bin` if `GOBIN` is
+not set. Add this directory to your PATH.
 
-## Utilizzo
+## Usage
 
 ```sh
 amr-workspace create my-workspace
 cd my-workspace
-amr-workspace add https://github.com/example/backend.git --description "API e logica applicativa"
-amr-workspace add git@github.com:example/frontend.git --description "Interfaccia web" --tag web
+amr-workspace add https://github.com/example/backend.git --description "API and business logic"
+amr-workspace add git@github.com:example/frontend.git --description "Web interface" --tag web
 ```
 
-`create` genera questa struttura senza sovrascrivere directory esistenti e
-inizializza il workspace come repository Git, da condividere con il team
-(vedi [Lavorare in team](#lavorare-in-team); `--no-git` lo evita):
+`create` generates the following structure without overwriting existing directories
+and initializes the workspace as a Git repository to share with your team
+(see [Working with a team](#working-with-a-team); use `--no-git` to skip Git initialization):
 
 ```text
 my-workspace/
@@ -42,52 +42,52 @@ my-workspace/
 └── repositories/
 ```
 
-Per entrare in un workspace già condiviso dal team basta un comando:
+To join a workspace already shared by your team, run a single command:
 
 ```sh
 amr-workspace clone git@github.com:example/platform-workspace.git
 ```
 
-## Inizializzare una cartella esistente
+## Initialize an existing directory
 
 ```sh
-cd cartella-con-repository
+cd directory-with-repositories
 amr-workspace init
-# Oppure, da un'altra directory:
-amr-workspace init ./cartella-con-repository --recursive --name mia-piattaforma
-# Per inserire le descrizioni durante l'inizializzazione:
+# Or, from another directory:
+amr-workspace init ./directory-with-repositories --recursive --name my-platform
+# To enter descriptions during initialization:
 amr-workspace init --with-descriptions
 ```
 
-`init` registra i repository nei loro percorsi attuali, senza spostarli o modificarli.
-La scansione predefinita cerca nelle sottocartelle immediate e nella directory
-standard `repositories/`. `--recursive` cerca più in profondità, fermandosi quando
-trova un repository per non includerne i submodule. Riconosce anche i Git worktree;
-ignora collegamenti simbolici, directory nascoste, `node_modules/` e `vendor/`.
-La scansione riguarda le copie di lavoro con `.git`, non i repository bare.
+`init` registers repositories at their current paths without moving or modifying them.
+By default, it scans immediate subdirectories and the standard `repositories/`
+directory. `--recursive` searches deeper, stopping at each repository to avoid
+including its submodules. It also recognizes Git worktrees and ignores symbolic
+links, hidden directories, `node_modules/`, and `vendor/`.
+The scan covers working copies with `.git`, not bare repositories.
 
-Il nome predefinito è quello della cartella; usa `--name` per specificarne un altro.
-Vengono create solo le directory di supporto `agents/` e `docs/` mancanti.
-I conflitti con file esistenti o configurazioni non riconosciute producono un errore.
+The workspace name defaults to the directory name; use `--name` to choose another.
+Only missing support directories, `agents/` and `docs/`, are created.
+Conflicts with existing files or unrecognized configurations produce an error.
 
-`--with-descriptions` chiede una descrizione per ogni repository trovato dalla
-scansione e funziona anche con `--recursive`. Le risposte vengono salvate in
-`config.toml` e riportate nell'indice. Premendo Invio senza testo viene usato
-`Description not set.` nell'indice; nella configurazione la descrizione resta vuota.
-Se una descrizione è già presente, viene mostrata prima della domanda: una risposta
-vuota la sostituisce comunque con il placeholder. Senza il flag, `init` mantiene
-le descrizioni esistenti e non richiede input.
+`--with-descriptions` prompts for a description of each discovered repository and
+also works with `--recursive`. Answers are saved in `config.toml` and included in
+the index. Pressing Enter without text displays `Description not set.` in the
+index and leaves the description empty in the configuration. If a description
+already exists, it is shown before the prompt; an empty answer still replaces it
+with the placeholder. Without this flag, `init` preserves existing descriptions
+and does not prompt for input.
 
-Se l'input termina prima di aver risposto a tutte le domande o il comando viene
-interrotto durante l'inserimento, configurazione e indice non vengono modificati.
+If input ends before all prompts are answered, or the command is interrupted
+while entering descriptions, the configuration and index are left unchanged.
 
-## Configurazione e indice
+## Configuration and index
 
-`config.toml` contiene il nome del workspace, la versione del formato e l'elenco
-dei repository con percorsi relativi alla radice del workspace.
-La configurazione viene validata prima di aggiungere repository: errori di
-sintassi, nomi non validi e versioni non supportate interrompono il comando.
-Il formato rimane compatibile con i workspace della prima versione:
+`config.toml` contains the workspace name, configuration format version, and list
+of repositories with paths relative to the workspace root.
+The configuration is validated before repositories are added: syntax errors,
+invalid names, and unsupported versions stop the command.
+The format remains compatible with workspaces from the first version:
 
 ```toml
 version = 1
@@ -97,191 +97,192 @@ name = "my-workspace"
 name = "backend"
 path = "apps/backend"
 url = "git@github.com:example/backend.git"
-description = "API e logica applicativa"
+description = "API and business logic"
 ```
 
-`init` rileva l'URL di `origin`; se assente, il campo `url` rimane omesso.
-Le credenziali HTTP(S), le password negli URL SSH, i parametri query e i frammenti
-vengono esclusi dagli URL salvati nella configurazione del workspace.
-Le descrizioni dei progetti rilevati possono essere inserite con
-`init --with-descriptions` oppure compilate in `config.toml`; l'indice mostra
-`Description not set.` finché non vengono specificate.
+`init` detects the `origin` URL; if none exists, the `url` field is omitted.
+HTTP(S) credentials, passwords in SSH URLs, query parameters, and fragments are
+removed from URLs saved in the workspace configuration.
+Descriptions for discovered projects can be entered with `init --with-descriptions`
+or edited in `config.toml`; the index displays `Description not set.` until they
+are provided.
 
-Rilancia `init` per rilevare nuovi repository e aggiornare l'indice dopo aver
-modificato le descrizioni. Le voci già registrate, le descrizioni e gli URL
-espliciti vengono conservati; i repository non più rilevati non vengono rimossi
-automaticamente. Per eliminarli dall'indice, rimuovi la voce dalla configurazione.
-Un file TOML viene riscritto solo se i suoi valori cambiano; in quel caso commenti
-e formattazione possono cambiare.
+Run `init` again to discover new repositories and refresh the index after editing
+descriptions. Existing entries, descriptions, and explicitly configured URLs are
+preserved; repositories no longer found by the scan are not removed automatically.
+To remove them from the index, delete their configuration entries.
+A TOML file is rewritten only when its values change; when that happens, comments
+and formatting may change.
 
-`add` clona il repository in `repositories/<nome>`, creandone la directory padre
-se necessario, e ne registra URL, percorso e descrizione. I repository con un URL
-condivisibile finiscono in `config.toml`; gli altri, e quelli aggiunti con
-`--local`, in `config.local.toml` (vedi [Lavorare in team](#lavorare-in-team)). Funziona anche dalle
-sottodirectory del workspace e accetta percorsi Git locali, risolti rispetto
-alla directory corrente. L'autenticazione SSH/HTTPS è gestita da Git.
+`add` clones a repository into `repositories/<name>`, creating the parent directory
+if needed, and registers its URL, path, and description. Repositories with a
+shareable URL are stored in `config.toml`; others, including those added with
+`--local`, are stored in `config.local.toml` (see [Working with a team](#working-with-a-team)).
+The command also works from workspace subdirectories and accepts local Git paths,
+resolved relative to the current directory. Git handles SSH/HTTPS authentication.
 
-Per collegare un progetto locale esistente, anche esterno al workspace:
+To link an existing local project, including one outside the workspace:
 
 ```sh
-amr-workspace add /percorso/backend --link --description "API e logica applicativa"
+amr-workspace add /path/to/backend --link --description "API and business logic"
 ```
 
-`--link` crea `repositories/<nome>` come link simbolico alla copia di lavoro
-originale, senza clonarla. Accetta anche percorsi relativi alla directory corrente
-e Git worktree. Il repository originale deve esistere e il percorso deve indicarne
-la radice. Il link usa il percorso assoluto risolto, che viene registrato come
-`target` con `type = "symlink"` in `config.local.toml`, perché vale solo su questa
-macchina; l'URL viene letto da `origin`, se presente.
-Le modifiche ai file attraverso il link agiscono sul progetto originale.
+`--link` creates `repositories/<name>` as a symbolic link to the original working
+copy without cloning it. It also accepts paths relative to the current directory
+and Git worktrees. The original repository must exist, and the path must point to
+its root. The link uses the resolved absolute path, recorded as `target` with
+`type = "symlink"` in `config.local.toml` because it applies only to this machine.
+The URL is read from `origin`, if present.
+Editing files through the link changes the original project.
 
-`init` conserva i link registrati nella configurazione, anche quando il target
-non è più disponibile, senza seguire altri link durante la scansione. Se sposti
-il progetto originale, occorre aggiornare il collegamento e il relativo `target`.
-Esegui i comandi AMR dalla cartella del workspace: dentro un link, l'ambiente
-potrebbe risolvere la directory corrente nel percorso esterno originale.
+`init` preserves links registered in the configuration, even when their targets
+are no longer available, without following other links during the scan. If you
+move the original project, update the link and its `target`.
+Run AMR commands from the workspace directory: inside a link, your environment
+may resolve the current directory to the original external path.
 
-## Escludere un repository
+## Exclude a repository
 
 ```sh
 amr-workspace exclude backend
-amr-workspace exclude apps/esperimenti
-# Anche alla prima inizializzazione (flag ripetibile):
-amr-workspace init --recursive --exclude apps/esperimenti
-# Per annullare l'esclusione, usa il percorso salvato:
-amr-workspace exclude apps/esperimenti --remove
+amr-workspace exclude apps/experiments
+# Also available during the first initialization (repeatable flag):
+amr-workspace init --recursive --exclude apps/experiments
+# To undo an exclusion, use the saved path:
+amr-workspace exclude apps/experiments --remove
 amr-workspace init --recursive
 ```
 
-`exclude` accetta il nome di un repository registrato oppure un percorso relativo
-alla radice del workspace, anche non ancora presente. I nomi ambigui richiedono
-il percorso. Salva i percorsi in `excluded_repositories` in `config.toml`, condiviso
-con il team, e rimuove le registrazioni corrispondenti da configurazione e indice.
-Le directory escluse e tutti i loro discendenti vengono saltati prima della scansione
-Git, anche con `--recursive` e `--with-descriptions`. I file dei repository restano
-intatti e i percorsi esclusi sono ignorati anche dal Git del workspace.
+`exclude` accepts a registered repository name or a path relative to the workspace
+root, even if it does not exist yet. Ambiguous names require a path.
+It saves paths in `excluded_repositories` in the team's shared `config.toml` and
+removes matching registrations from the configuration and index.
+Excluded directories and all their descendants are skipped before Git inspection,
+including with `--recursive` and `--with-descriptions`. Repository files remain
+intact, and the workspace's Git repository also ignores excluded paths.
 
-I percorsi sono letterali: non sono ammessi glob, percorsi assoluti o esterni al
-workspace. Ripetere un'esclusione non aggiunge duplicati. `--remove` toglie solo
-la regola con quel percorso; eventuali regole su directory superiori restano attive.
-Per registrare nuovamente il progetto occorre poi eseguire `init`; i collegamenti
-simbolici richiedono invece di ripristinare la loro voce in `config.local.toml`.
+Paths are literal: globs, absolute paths, and paths outside the workspace are not
+allowed. Repeating an exclusion does not add duplicates. `--remove` removes only
+the rule for that path; rules for parent directories remain active.
+Run `init` afterward to register the project again. For symbolic links, restore
+their entries in `config.local.toml` instead.
 
-## Riorganizzare i repository esistenti
+## Reorganize existing repositories
 
-Esegui questi comandi dalla radice di un workspace già inizializzato:
+Run these commands from the root of an initialized workspace:
 
 ```sh
 amr-workspace reorganize --dry-run
 amr-workspace reorganize
 ```
 
-`--dry-run` mostra il piano e i conflitti senza creare directory, spostare progetti
-o scrivere configurazione e indice. Senza il flag, `reorganize` sposta i repository
-registrati in `config.toml` sotto `repositories/`, mantenendo il nome della directory
-originale: per esempio `apps/backend` diventa `repositories/backend`. Quelli già
-presenti sotto `repositories/` restano dove sono, anche se in sottocartelle.
+`--dry-run` shows the plan and conflicts without creating directories, moving
+projects, or writing the configuration and index. Without the flag, `reorganize`
+moves repositories registered in `config.toml` under `repositories/`, preserving
+the original directory name: for example, `apps/backend` becomes
+`repositories/backend`. Repositories already under `repositories/` stay where
+they are, including those in subdirectories.
 
-Prima di spostare controlla tutto il piano. Destinazioni occupate, nomi in conflitto,
-percorsi mancanti o repository registrati sovrapposti bloccano l'intera operazione.
-Le operazioni bloccate restituiscono un codice diverso da zero. Non vengono
-sovrascritte directory esistenti e non viene eseguito alcun clone, pull o commit.
+The entire plan is checked before any move. Occupied destinations, conflicting
+names, missing paths, or overlapping registered repositories block the entire
+operation. Blocked operations return a nonzero exit code. Existing directories
+are not overwritten, and no clone, pull, or commit is performed.
 
-Vengono saltati i link simbolici, i Git worktree, i repository principali con
-worktree collegati, i submodule e i progetti che ne contengono. Sono segnalati e
-lasciati in posizione anche layout Git particolari, operazioni Git in corso e
-progetti il cui spostamento interromperebbe un link simbolico registrato.
-Il riepilogo distingue `planned`, `moved`, `unchanged`, `skipped` e `blocked`.
+Symbolic links, Git worktrees, main repositories with linked worktrees, submodules,
+and projects containing submodules are skipped. Unusual Git layouts, ongoing Git
+operations, and projects whose relocation would break a registered symbolic link
+are also reported and left in place.
+The summary distinguishes `planned`, `moved`, `unchanged`, `skipped`, and `blocked`.
 
-Lo spostamento conserva storia Git, modifiche staged e unstaged e file non tracciati.
-Al termine aggiorna i percorsi nella configurazione e nella sezione gestita di
-`AGENTS.md`, preservando nomi, descrizioni, URL e istruzioni personalizzate.
-Se uno spostamento o il salvataggio finale fallisce, tenta di riportare i repository
-già spostati nei percorsi originali, riportando eventuali errori di ripristino.
-Le cartelle intermedie rimaste vuote, come `apps/`, vengono conservate.
+Moves preserve Git history, staged and unstaged changes, and untracked files.
+On completion, the command updates paths in the configuration and the managed
+section of `AGENTS.md`, preserving names, descriptions, URLs, and custom instructions.
+If a move or the final save fails, it attempts to return repositories already
+moved to their original paths and reports any rollback errors.
+Empty intermediate directories, such as `apps/`, are preserved.
 
-Il comando non riscrive percorsi in script, file IDE, dipendenze locali o altri
-collegamenti non registrati: questi riferimenti possono richiedere un aggiornamento
-manuale dopo lo spostamento. Evita modifiche concorrenti durante la riorganizzazione.
+The command does not rewrite paths in scripts, IDE files, local dependencies, or
+other unregistered links; these references may require manual updates after a
+move. Avoid concurrent changes during reorganization.
 
-## Rimuovere i file AMR
+## Remove AMR files
 
-Dalla radice del workspace:
+From the workspace root:
 
 ```sh
 amr-workspace clean --dry-run
 amr-workspace clean
 ```
 
-`clean` rimuove `config.toml`, inclusi l'elenco dei progetti e le descrizioni salvate.
-Rimuove anche `AGENTS.md` quando contiene solo il template generato. Se contiene
-istruzioni personalizzate, elimina la sezione gestita dell'indice e conserva il
-testo dell'utente. Il testo iniziale del template viene eliminato solo se ancora
-riconoscibile: boilerplate modificato o proveniente da altri template viene
-conservato. Marcatori dell'indice malformati interrompono la pulizia prima delle scritture.
+`clean` removes `config.toml`, including the project list and saved descriptions.
+It also removes `AGENTS.md` when it contains only the generated template. If the
+file contains custom instructions, it removes the managed index section and
+preserves the user's text. The initial template text is removed only if it is
+still recognizable; modified boilerplate or content from other templates is
+preserved. Malformed index markers stop cleanup before any writes.
 
-Le directory `agents/`, `docs/` e `repositories/` vengono rimosse solo se vuote e
-non registrate esse stesse come progetto. Repository, storia Git, modifiche locali,
-link simbolici e directory con contenuti vengono conservati. I progetti spostati
-con `reorganize` restano nella posizione attuale.
+The `agents/`, `docs/`, and `repositories/` directories are removed only if they
+are empty and are not themselves registered as projects. Repositories, Git
+history, local changes, symbolic links, and nonempty directories are preserved.
+Projects moved with `reorganize` remain at their current locations.
 
-`--dry-run` mostra le azioni `remove`, `update` e `keep` senza modificare nulla.
-La pulizia richiede una configurazione AMR valida nella directory corrente;
-non cerca né pulisce workspace nelle directory superiori. Non disinstalla la CLI.
-Se la rimozione della configurazione fallisce dopo la modifica dell'indice, tenta
-di ripristinare `AGENTS.md` com'era prima dell'operazione.
+`--dry-run` shows the `remove`, `update`, and `keep` actions without changing anything.
+Cleanup requires a valid AMR configuration in the current directory; it does not
+search for or clean workspaces in parent directories. It does not uninstall the CLI.
+If removing the configuration fails after the index has been changed, the command
+attempts to restore `AGENTS.md` to its previous state.
 
-Vengono rimossi anche `config.local.toml`, `agents.local.md` e i blocchi gestiti di
-`.gitignore` e `.git/info/exclude`; `.gitignore` viene eliminato solo se non contiene
-altre regole. Il repository Git del workspace non viene toccato.
+Cleanup also removes `config.local.toml`, `agents.local.md`, and the managed blocks
+in `.gitignore` and `.git/info/exclude`. `.gitignore` is deleted only if it contains
+no other rules. The workspace's Git repository is left untouched.
 
-## Aggiornare i repository
+## Update repositories
 
 ```sh
 amr-workspace update
 ```
 
-`update` visita in sequenza tutti i repository registrati in `config.toml` ed esegue
-un pull del branch corrente dal suo upstream, usando solo fast-forward. Funziona
-anche sui repository aggiunti con `--link`: viene aggiornata la copia originale.
+`update` visits all repositories registered in `config.toml` sequentially and
+pulls the current branch from its upstream using fast-forward only. It also works
+with repositories added using `--link`, updating the original working copy.
 
-I progetti con modifiche staged, unstaged, file non tracciati o modifiche nei
-submodule vengono saltati prima del pull, senza eseguire il fetch. I file ignorati
-da Git non impediscono l'aggiornamento. Vengono saltati anche i repository con
-operazioni Git in corso, HEAD detached o senza un upstream disponibile.
+Projects with staged or unstaged changes, untracked files, or submodule changes
+are skipped before the pull, without fetching. Files ignored by Git do not prevent
+updates. Repositories with ongoing Git operations, a detached HEAD, or no available
+upstream are also skipped.
 
-Il comando mantiene i commit locali: se il branch diverge dall'upstream, segnala
-un errore. Disabilita rebase, squash e autostash, e non aggiorna ricorsivamente le
-copie di lavoro dei submodule. Lo stesso working tree registrato con più percorsi
-viene elaborato una sola volta.
+The command preserves local commits: if the branch has diverged from its upstream,
+it reports an error. It disables rebase, squash, and autostash, and does not
+recursively update submodule working copies. A working tree registered under
+multiple paths is processed only once.
 
-Per ciascun progetto mostra `updated`, `unchanged`, `skipped` o `failed`, seguito
-da un riepilogo. Un errore non interrompe gli altri aggiornamenti; al termine il
-comando restituisce un codice diverso da zero se almeno un progetto è fallito.
-I progetti saltati non sono considerati errori. L'interruzione con Ctrl+C ferma
-l'elaborazione dei progetti successivi.
+For each project, the command reports `updated`, `unchanged`, `skipped`, or `failed`,
+followed by a summary. An error does not stop other updates; the command returns a
+nonzero exit code if at least one project fails. Skipped projects are not treated
+as errors. Pressing Ctrl+C stops processing subsequent projects.
 
-Con `--tag` vengono aggiornati solo i repository che hanno almeno uno dei tag
-indicati, per esempio `amr-workspace update --tag backend,shared`. Un tag che non
-corrisponde a nessun repository produce un errore, per evidenziare i refusi.
+With `--tag`, only repositories with at least one of the specified tags are
+updated, for example `amr-workspace update --tag backend,shared`. A tag that
+matches no repositories produces an error to help catch typos.
 
-`create` e `init` generano `AGENTS.md` dal template incorporato
+`create` and `init` generate `AGENTS.md` from the embedded template
 [`internal/bootstrap/templates/agents.md`](internal/bootstrap/templates/agents.md)
-usando `text/template` di Go. La variabile `{{ .WorkspaceName }}` contiene il nome
-del workspace e `{{ .Repositories }}` l'elenco per l'indice. Il file generato include la struttura, le indicazioni per lavorare
-nei singoli repository e una sezione per il loro indice. Per distribuire modifiche
-al template occorre ricompilare la CLI. Nei workspace esistenti viene aggiornata
-solo la sezione compresa tra i marcatori `amr-workspace:repositories:start` e
-`amr-workspace:repositories:end`; il testo esterno viene conservato. Se il file
-non ha marcatori, la sezione viene aggiunta in fondo senza rimuovere elenchi manuali.
+using Go's `text/template`. The `{{ .WorkspaceName }}` variable holds the workspace
+name, and `{{ .Repositories }}` holds the index entries. The generated file includes
+the workspace layout, guidance for working in individual repositories, and a
+repository index section. Rebuild the CLI to distribute template changes.
+In existing workspaces, only the section between the
+`amr-workspace:repositories:start` and `amr-workspace:repositories:end` markers is
+updated; text outside it is preserved. If the file has no markers, the section is
+appended without removing manual lists.
 
-Questa prima versione va usata con un comando alla volta sullo stesso workspace.
-Le directory `agents/` e `docs/` sono inizialmente vuote: la gestione di skill
-e strumenti sarà aggiunta in seguito.
+Use this initial version with one command at a time per workspace.
+The `agents/` and `docs/` directories start empty; skill and tool management will
+be added later.
 
-## Raggruppare i repository con i tag
+## Group repositories with tags
 
-I tag raggruppano repository correlati, per esempio `backend`, `mobile` o `shared`:
+Tags group related repositories, such as `backend`, `mobile`, or `shared`:
 
 ```sh
 amr-workspace add git@github.com:example/api.git --tag backend,shared
@@ -290,28 +291,28 @@ amr-workspace tag remove api shared
 amr-workspace tag list
 ```
 
-Il repository si indica con il nome oppure con il percorso relativo al workspace;
-se più repository hanno lo stesso nome serve il percorso. I tag si separano con
-spazi o virgole e vengono salvati in minuscolo, ordinati e senza duplicati.
-Sono ammessi lettere, cifre, punti, trattini e underscore, con una lettera o una
-cifra iniziale. In `config.toml` compaiono come `tags = ["backend", "shared"]`
-nella voce del repository e possono essere modificati anche a mano.
+Identify a repository by name or by its workspace-relative path; if multiple
+repositories share a name, use the path. Separate tags with spaces or commas.
+Tags are saved in lowercase, sorted, and deduplicated. Allowed characters are
+letters, digits, dots, hyphens, and underscores, starting with a letter or digit.
+In `config.toml`, tags appear as `tags = ["backend", "shared"]` in the repository
+entry and can also be edited manually.
 
-Nell'indice di `AGENTS.md` ogni repository riporta i suoi tag e, se ne esiste
-almeno uno, la sezione gestita include l'elenco "Repositories by tag", che indica
-all'agente da quali repository partire quando un'attività riguarda un'area.
-`update --tag` usa gli stessi tag per selezionare i repository da aggiornare.
+Each repository in the `AGENTS.md` index lists its tags. If any tags exist, the
+managed section also includes a "Repositories by tag" list to help agents choose
+which repositories to start with when a task concerns a particular area.
+`update --tag` uses the same tags to select repositories to update.
 
-## Integrazione con i tool di agenti
+## Agent tool integration
 
-Ogni tool di agenti legge il proprio file di istruzioni nella radice del progetto.
-`integrate` crea questi file in modo che carichino `AGENTS.md`, senza duplicarlo:
+Each agent tool reads its own instruction file at the project root.
+`integrate` creates these files so that they load `AGENTS.md` without duplicating it:
 
-| Nome     | File        | Tool                                          | Contenuto                         |
-| -------- | ----------- | --------------------------------------------- | --------------------------------- |
-| `agents` | `AGENTS.md` | Codex, Cursor, GitHub Copilot e altri         | indice principale, già disponibile      |
-| `claude` | `CLAUDE.md` | Claude Code                                   | import `@AGENTS.md`               |
-| `gemini` | `GEMINI.md` | Gemini CLI                                    | import `@./AGENTS.md`             |
+| Name     | File        | Tool                                      | Content                       |
+| -------- | ----------- | ----------------------------------------- | ----------------------------- |
+| `agents` | `AGENTS.md` | Codex, Cursor, GitHub Copilot, and others  | Main index, already available |
+| `claude` | `CLAUDE.md` | Claude Code                               | Import `@AGENTS.md`           |
+| `gemini` | `GEMINI.md` | Gemini CLI                                | Import `@./AGENTS.md`         |
 
 ```sh
 amr-workspace create my-workspace --integrate claude,agents
@@ -321,97 +322,99 @@ amr-workspace integrate --list
 amr-workspace integrate --remove gemini
 ```
 
-I tool abilitati vengono salvati in `config.toml` come `integrations = [...]`.
-`integrate` senza argomenti, e ogni `init`, ricreano i file mancanti dei tool
-abilitati. Se il file esiste già, le istruzioni presenti vengono conservate e
-l'import viene aggiunto in fondo, tra i marcatori `amr-workspace:integration:start`
-e `amr-workspace:integration:end`. `--remove` toglie solo quel blocco, ed elimina
-il file se non contiene altro. Prima di scrivere viene controllato tutto: marcatori
-malformati o link simbolici non creati da AMR bloccano il comando senza modifiche.
+Enabled tools are saved in `config.toml` as `integrations = [...]`.
+Running `integrate` without arguments, or running `init`, recreates missing files
+for enabled tools. If a file already exists, its instructions are preserved and
+the import is appended between the `amr-workspace:integration:start` and
+`amr-workspace:integration:end` markers. `--remove` removes only that block and
+deletes the file if nothing else remains. All checks happen before writing:
+malformed markers or symbolic links not created by AMR block the command without
+changing files.
 
-`AGENTS.md` è sempre l’indice principale del workspace. L’integrazione `agents`
-è già soddisfatta e non crea file o collegamenti aggiuntivi; rimuoverla non elimina
-l’indice.
+`AGENTS.md` is always the workspace's main index. The `agents` integration is
+already satisfied and creates no additional files or links; removing it does not
+delete the index.
 
-`clean` rimuove anche i blocchi e i link creati dalle integrazioni, conservando
-il resto del contenuto dei file.
+`clean` also removes blocks and links created by integrations while preserving
+the rest of each file's content.
 
-## Lavorare in team
+## Working with a team
 
-Il workspace stesso è un repository Git: il team condivide indice, descrizioni,
-tag, integrazioni, skill e documentazione, mentre ogni repository resta un clone
-indipendente con la propria storia.
+The workspace itself is a Git repository: the team shares the index, descriptions,
+tags, integrations, skills, and documentation, while each repository remains an
+independent clone with its own history.
 
-| File                  | Condiviso | Contenuto                                               |
-| --------------------- | --------- | ------------------------------------------------------- |
-| `config.toml`         | sì        | nome, repository con URL condivisibile, tag, integrazioni |
-| `AGENTS.md`           | sì        | indice dei repository condivisi e istruzioni per gli agenti |
-| `agents/`, `docs/`    | sì        | skill, strumenti e documentazione del team              |
-| `CLAUDE.md`, `GEMINI.md` | sì     | integrazioni con i tool di agenti                       |
-| `.gitignore`          | sì        | esclude i repository condivisi e i file locali          |
-| `config.local.toml`   | no        | link e repository presenti solo su questa macchina      |
-| `agents.local.md`     | no        | indice dei repository locali, generato                  |
+| File                    | Shared | Content                                                   |
+| ----------------------- | ------ | --------------------------------------------------------- |
+| `config.toml`           | Yes    | Name, repositories with shareable URLs, tags, integrations |
+| `AGENTS.md`             | Yes    | Shared repository index and agent instructions             |
+| `agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
+| `CLAUDE.md`, `GEMINI.md` | Yes    | Agent tool integrations                                   |
+| `.gitignore`            | Yes    | Excludes shared repositories and local files               |
+| `config.local.toml`     | No     | Links and repositories available only on this machine      |
+| `agents.local.md`       | No     | Generated index of local repositories                      |
 
-Chi crea il workspace:
+For the person creating the workspace:
 
 ```sh
 amr-workspace create platform --integrate claude,agents
 cd platform
-amr-workspace add git@github.com:example/api.git --tag backend --description "API pubblica"
-git add . && git commit -m "Workspace del team"
+amr-workspace add git@github.com:example/api.git --tag backend --description "Public API"
+git add . && git commit -m "Team workspace"
 git remote add origin git@github.com:example/platform-workspace.git
 git push -u origin main
 ```
 
-Oppure, partendo da una cartella esistente: `git init`, poi `amr-workspace init`.
+Alternatively, start from an existing directory: run `git init`, then
+`amr-workspace init`.
 
-Chi entra nel team:
+For teammates joining the workspace:
 
 ```sh
 amr-workspace clone git@github.com:example/platform-workspace.git
-# Solo alcune aree, il resto con un sync successivo:
+# Start with selected areas and sync the rest later:
 amr-workspace clone git@github.com:example/platform-workspace.git --tag frontend
 ```
 
-Dopo un `git pull` del workspace, `amr-workspace sync` clona i repository aggiunti
-dai colleghi. `sync` non sposta né elimina mai repository e si può rilanciare in
-qualunque momento: crea le directory `agents/` e `docs/` mancanti, ricrea i link
-locali mancanti, aggiorna indice, `.gitignore` e file di integrazione. `--update`
-aggiorna anche i repository presenti, come `update`; `--tag` limita la selezione.
-I repository condivisi senza URL vengono segnalati come `skipped`.
+After pulling the workspace with `git pull`, run `amr-workspace sync` to clone
+repositories added by teammates. `sync` never moves or deletes repositories and
+can be run again at any time: it creates missing `agents/` and `docs/` directories,
+recreates missing local links, and updates the index, `.gitignore`, and integration
+files. `--update` also updates existing repositories, like `update`; `--tag` limits
+the selection. Shared repositories without a URL are reported as `skipped`.
 
-### Repository condivisi e locali
+### Shared and local repositories
 
-Un repository è condiviso quando ha un URL che gli altri possono clonare (SSH,
-HTTPS o `host:percorso`). Sono locali, e restano fuori dai file condivisi:
+A repository is shared when it has a URL that others can clone (SSH, HTTPS, or
+`host:path`). The following are local and kept out of shared files:
 
-- i link creati con `add --link`;
-- i repository senza `origin` o con un percorso locale come URL, anche se
-  rilevati da `init`;
-- quelli aggiunti con `add --local`.
+- Links created with `add --link`.
+- Repositories without `origin` or with a local path as their URL, even if
+  discovered by `init`.
+- Repositories added with `add --local`.
 
-I workspace creati con versioni precedenti, che hanno i link in `config.toml`,
-li spostano in `config.local.toml` al primo salvataggio.
+Workspaces created with older versions that stored links in `config.toml` move
+those entries to `config.local.toml` on the next save.
 
-### Cosa esclude Git
+### What Git ignores
 
-I repository possono stare ovunque nel workspace, per esempio nella radice dopo
-`init` su una cartella esistente. Per questo il blocco gestito di `.gitignore` non
-si limita a `repositories/`: viene rigenerato a ogni modifica con il percorso di
-ogni repository condiviso, oltre a `config.local.toml` e `agents.local.md`.
+Repositories can live anywhere in the workspace, for example at the root after
+running `init` on an existing directory. The managed `.gitignore` block therefore
+covers more than `repositories/`: it is regenerated on each change with the path
+of every shared repository, plus `config.local.toml` and `agents.local.md`.
 
-I repository locali fuori da `repositories/` vengono esclusi in `.git/info/exclude`,
-che vale solo per il proprio clone: così `.gitignore` resta identico per tutti e
-aggiungere un progetto personale non lascia modifiche da committare.
+Local repositories outside `repositories/` are excluded in `.git/info/exclude`,
+which applies only to the current clone. This keeps `.gitignore` identical for
+everyone, so adding a personal project does not leave changes to commit.
 
-Se i colleghi usano protocolli diversi, per esempio HTTPS invece di SSH, conviene
-la riscrittura degli URL di Git invece di modificare la configurazione condivisa:
+If teammates use different protocols, such as HTTPS instead of SSH, use Git URL
+rewriting rather than changing the shared configuration:
 
 ```sh
 git config --global url."https://github.com/".insteadOf "git@github.com:"
 ```
 
-## Sviluppo
+## Development
 
 ```sh
 go run ./cmd/amr-workspace --help
