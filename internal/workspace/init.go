@@ -7,6 +7,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"amr-workspace/internal/bootstrap"
 )
 
 type InitOptions struct {
@@ -94,6 +96,20 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if err != nil {
 		return "", err
 	}
+	write, err := prepareWorkspace(root, config)
+	if err != nil {
+		return "", err
+	}
+	readmePath := filepath.Join(root, "README.md")
+	if _, err := os.Lstat(readmePath); os.IsNotExist(err) {
+		data, err := bootstrap.RenderReadme(config.Name)
+		if err != nil {
+			return "", err
+		}
+		write.files = append(write.files, pendingFile{path: readmePath, old: fileState{mode: 0644}, data: data})
+	} else if err != nil {
+		return "", err
+	}
 	var created []string
 	for _, name := range []string{"agents", "docs"} {
 		dir := filepath.Join(root, name)
@@ -108,7 +124,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 			created = append(created, dir)
 		}
 	}
-	if err := saveWorkspace(root, config); err != nil {
+	if err := write.save(); err != nil {
 		for _, dir := range created {
 			_ = os.Remove(dir)
 		}

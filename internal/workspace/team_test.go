@@ -108,7 +108,7 @@ func TestTeamWorkflow(t *testing.T) {
 	}
 	gitCommand(t, "-C", lead, "add", ".")
 	staged := gitCommand(t, "-C", lead, "diff", "--cached", "--name-only")
-	if staged != ".gitignore\nAGENTS.md\nCLAUDE.md\nconfig.toml" {
+	if staged != ".gitignore\nAGENTS.md\nCLAUDE.md\nREADME.md\nconfig.toml" {
 		t.Fatalf("staged files = %q", staged)
 	}
 	gitCommand(t, "-C", lead, "commit", "-qm", "workspace")

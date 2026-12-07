@@ -42,8 +42,8 @@ func TestCleanGeneratedWorkspaceAndDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(root)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("generated files remain: %v, %v", entries, err)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "README.md" {
+		t.Fatalf("expected only the operational README to remain: %v, %v", entries, err)
 	}
 }
 

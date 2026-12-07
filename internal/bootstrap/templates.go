@@ -10,6 +10,22 @@ import (
 //go:embed templates/agents.md
 var agentsTemplate string
 
+//go:embed templates/README.md
+var readmeTemplate string
+
+// RenderReadme builds the human-facing operating guide for a workspace.
+func RenderReadme(workspaceName string) ([]byte, error) {
+	tmpl, err := template.New("README.md").Option("missingkey=error").Parse(readmeTemplate)
+	if err != nil {
+		return nil, fmt.Errorf("parse README.md template: %w", err)
+	}
+	var output bytes.Buffer
+	if err := tmpl.Execute(&output, struct{ WorkspaceName string }{workspaceName}); err != nil {
+		return nil, fmt.Errorf("render README.md template: %w", err)
+	}
+	return output.Bytes(), nil
+}
+
 // RenderAgents builds the initial agent instructions for a workspace.
 func RenderAgents(workspaceName string, repositories []Repository, groups []Group) ([]byte, error) {
 	tmpl, err := template.New("AGENTS.md").Option("missingkey=error").Parse(agentsTemplate)

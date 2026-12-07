@@ -38,6 +38,7 @@ my-workspace/
 ├── docs/
 ├── config.toml
 ├── AGENTS.md
+├── README.md
 ├── .gitignore
 └── repositories/
 ```
@@ -69,6 +70,14 @@ The scan covers working copies with `.git`, not bare repositories.
 The workspace name defaults to the directory name; use `--name` to choose another.
 Only missing support directories, `agents/` and `docs/`, are created.
 Conflicts with existing files or unrecognized configurations produce an error.
+
+Both `create` and `init` add an operational `README.md` at the workspace root
+when it is missing. It covers everyday commands, repository discovery, descriptions,
+tags, exclusions, team workflows, and agent integrations. Unlike this CLI reference,
+it is a guide for people using that workspace. Existing READMEs are preserved,
+and the generated guide can be customized without being overwritten on later runs.
+`clean` preserves it too. The guide is embedded from
+[`internal/bootstrap/templates/README.md`](internal/bootstrap/templates/README.md).
 
 `--with-descriptions` prompts for a description of each discovered repository and
 also works with `--recursive`. Answers are saved in `config.toml` and included in
@@ -348,6 +357,7 @@ independent clone with its own history.
 | ----------------------- | ------ | --------------------------------------------------------- |
 | `config.toml`           | Yes    | Name, repositories with shareable URLs, tags, integrations |
 | `AGENTS.md`             | Yes    | Shared repository index and agent instructions             |
+| `README.md`             | Yes    | Operational guide for workspace users                      |
 | `agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
 | `CLAUDE.md`, `GEMINI.md` | Yes    | Agent tool integrations                                   |
 | `.gitignore`            | Yes    | Excludes shared repositories and local files               |
