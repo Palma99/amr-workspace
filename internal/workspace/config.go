@@ -16,8 +16,8 @@ import (
 
 const configVersion = 1
 
-// localConfigFile holds repositories that exist only on this machine, such as
-// links to local working copies. It is excluded from version control.
+// localConfigFile holds personal repositories, links, and repository exclusions.
+// It is excluded from version control.
 const localConfigFile = "config.local.toml"
 
 type Config struct {
@@ -27,6 +27,8 @@ type Config struct {
 	ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
 	// Integrations lists the agent tools whose instruction files point to AGENTS.md.
 	Integrations []string `mapstructure:"integrations"`
+	// LocalExcludedRepositories contains exact paths disabled in this copy only.
+	LocalExcludedRepositories []string `mapstructure:"-"`
 }
 
 type Repository struct {
@@ -56,11 +58,12 @@ func LoadConfig(root string) (Config, error) {
 		// Older workspaces stored links in config.toml; they move on the next save.
 		config.Repositories[i].Local = config.Repositories[i].Type == "symlink"
 	}
-	local, err := loadLocalRepositories(root)
+	local, excluded, err := loadLocalRepositories(root)
 	if err != nil {
 		return Config{}, err
 	}
 	config.Repositories = append(config.Repositories, local...)
+	config.LocalExcludedRepositories = excluded
 	for i := range config.Repositories {
 		config.Repositories[i].Tags = NormalizeTags(config.Repositories[i].Tags)
 	}
@@ -71,29 +74,30 @@ func LoadConfig(root string) (Config, error) {
 	return config, nil
 }
 
-func loadLocalRepositories(root string) ([]Repository, error) {
+func loadLocalRepositories(root string) ([]Repository, []string, error) {
 	path := filepath.Join(root, localConfigFile)
 	if _, err := os.Lstat(path); os.IsNotExist(err) {
-		return nil, nil
+		return nil, nil, nil
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	v := viper.New()
 	v.SetConfigFile(path)
 	v.SetConfigType("toml")
 	if err := v.ReadInConfig(); err != nil {
-		return nil, fmt.Errorf("read %s: %w", localConfigFile, err)
+		return nil, nil, fmt.Errorf("read %s: %w", localConfigFile, err)
 	}
 	var local struct {
-		Repositories []Repository `mapstructure:"repositories"`
+		Repositories         []Repository `mapstructure:"repositories"`
+		ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
 	}
 	if err := v.Unmarshal(&local); err != nil {
-		return nil, fmt.Errorf("decode %s: %w", localConfigFile, err)
+		return nil, nil, fmt.Errorf("decode %s: %w", localConfigFile, err)
 	}
 	for i := range local.Repositories {
 		local.Repositories[i].Local = true
 	}
-	return local.Repositories, nil
+	return local.Repositories, normalizeExclusions(local.ExcludedRepositories), nil
 }
 
 // isPortableRemote reports whether other machines can clone the URL: a network
@@ -116,6 +120,11 @@ func (config Config) validate() error {
 	}
 	if !validName.MatchString(config.Name) {
 		return fmt.Errorf("invalid workspace name %q in config.toml", config.Name)
+	}
+	for _, excluded := range config.LocalExcludedRepositories {
+		if _, err := exclusionPath(excluded); err != nil {
+			return fmt.Errorf("%s: %w", localConfigFile, err)
+		}
 	}
 	seen := make(map[string]bool)
 	for _, excluded := range config.ExcludedRepositories {
@@ -213,12 +222,15 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 // neither needed nor present.
 func encodeLocalConfig(config Config, previous fileState) ([]byte, error) {
 	repos := encodeRepositories(config.Repositories, true)
-	if len(repos) == 0 && !previous.exists {
+	if len(repos) == 0 && len(config.LocalExcludedRepositories) == 0 && !previous.exists {
 		return nil, nil
 	}
 	v, err := readPrevious(previous.data)
 	if err != nil {
 		return nil, err
+	}
+	if len(config.LocalExcludedRepositories) > 0 || v.IsSet("excluded_repositories") {
+		v.Set("excluded_repositories", append([]string{}, config.LocalExcludedRepositories...))
 	}
 	return writeViper(setRepositories(v, repos))
 }

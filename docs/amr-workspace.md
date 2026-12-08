@@ -7,7 +7,8 @@ amr-workspace/
 ├── agents/                # Contains the code for the agents such as skills and tools
 ├── docs/                  # Contains documentation for the workspace and agents
 ├── config.toml             # Workspace configuration file
-├── AGENTS.md              # It's an index of the repositories available in this workspace
+├── agents.custom.md       # Optional versioned team instructions
+├── AGENTS.md              # Generated local index; ignored by Git
 └── repositories/          # Contains the repositories for the agents
     ├── repo1/             
     ├── repo2/             

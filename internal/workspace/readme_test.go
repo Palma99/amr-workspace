@@ -93,9 +93,11 @@ func TestFailedInitDoesNotCreateReadme(t *testing.T) {
 	if err := os.Mkdir(root, 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
+	if err := os.Mkdir(filepath.Join(root, customAgentsFile), 0755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Init(context.Background(), root, InitOptions{}); err == nil {
-		t.Fatal("expected malformed index error")
+		t.Fatal("expected invalid custom instructions error")
 	}
 	for _, name := range []string{"README.md", "config.toml"} {
 		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {

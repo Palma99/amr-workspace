@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -85,40 +84,28 @@ func TestCleanPreservesProjectsContentAndLinks(t *testing.T) {
 }
 
 func TestCleanPreservesCustomInstructions(t *testing.T) {
-	for _, scenario := range []string{"existing instructions", "appended instructions", "edited template", "no markers"} {
-		t.Run(scenario, func(t *testing.T) {
-			root := t.TempDir()
-			indexPath := filepath.Join(root, "AGENTS.md")
-			if scenario == "existing instructions" {
-				writeTestFile(t, indexPath, "# My instructions\nKeep this.\n")
-			}
-			if _, err := Init(context.Background(), root, InitOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			switch scenario {
-			case "appended instructions":
-				writeTestFile(t, indexPath, readTestFile(t, indexPath)+"\n# My instructions\nKeep this.\n")
-			case "edited template":
-				writeTestFile(t, indexPath, strings.Replace(readTestFile(t, indexPath), "This workspace groups", "Keep this. This workspace groups", 1))
-			case "no markers":
-				writeTestFile(t, indexPath, "# My instructions\nKeep this.\n")
-			}
-			if err := Clean(context.Background(), root, CleanOptions{}, nil); err != nil {
-				t.Fatal(err)
-			}
-			remaining := readTestFile(t, indexPath)
-			if !strings.Contains(remaining, "Keep this.") || strings.Contains(remaining, indexStart) || strings.Contains(remaining, indexEnd) {
-				t.Fatalf("custom instructions lost or AMR section remains: %s", remaining)
-			}
-			if scenario != "edited template" && strings.Contains(remaining, "Selecting repositories for a task") {
-				t.Fatal("recognized generated boilerplate remains")
-			}
-		})
+	root, err := Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := "# My instructions\nKeep this.\n"
+	writeTestFile(t, filepath.Join(root, customAgentsFile), custom)
+	if err := Sync(context.Background(), root, SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Clean(context.Background(), root, CleanOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTestFile(t, filepath.Join(root, customAgentsFile)); got != custom {
+		t.Fatal("custom instructions changed")
+	}
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatal("generated index remains")
 	}
 }
 
 func TestCleanInvalidMarkersAndMetadataLinksDoNotWrite(t *testing.T) {
-	for _, scenario := range []string{"invalid markers", "index symlink", "config symlink", "unrelated config"} {
+	for _, scenario := range []string{"index symlink", "config symlink", "unrelated config"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, err := Create(t.TempDir(), "workspace")
 			if err != nil {
@@ -126,8 +113,6 @@ func TestCleanInvalidMarkersAndMetadataLinksDoNotWrite(t *testing.T) {
 			}
 			indexPath, configPath := filepath.Join(root, "AGENTS.md"), filepath.Join(root, "config.toml")
 			switch scenario {
-			case "invalid markers":
-				writeTestFile(t, indexPath, "Keep this\n"+indexStart)
 			case "unrelated config":
 				writeTestFile(t, configPath, "unrelated = true\n")
 			default:

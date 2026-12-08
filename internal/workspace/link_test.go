@@ -51,9 +51,9 @@ func TestAddLink(t *testing.T) {
 	if repo.Type != "symlink" || repo.Target != canonicalSource || repo.Path != "repositories/external project" || repo.URL != "https://example.com/team/project.git" || repo.Description != "External service" {
 		t.Fatalf("unexpected registration: %+v", repo)
 	}
-	// Links are local to this machine: agents.local.md lists them, AGENTS.md does not.
-	index := readTestFile(t, filepath.Join(root, "agents.local.md"))
-	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") || strings.Contains(readTestFile(t, filepath.Join(root, "AGENTS.md")), "external") {
+	// The generated local entry point includes personal links.
+	index := readTestFile(t, filepath.Join(root, "AGENTS.md"))
+	if !strings.Contains(index, "[external project](repositories/external%20project/) — External service") {
 		t.Fatalf("missing index entry: %s", index)
 	}
 	if after := gitCommand(t, "-C", source, "status", "--porcelain"); after != before {
@@ -125,7 +125,9 @@ func TestAddLinkRollbackPreservesSource(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "service")
 	gitCommand(t, "init", "-q", source)
 	writeTestFile(t, filepath.Join(source, "keep.txt"), "keep this")
-	writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
+	if err := os.Mkdir(filepath.Join(root, customAgentsFile), 0755); err != nil {
+		t.Fatal(err)
+	}
 	before := readTestFile(t, filepath.Join(root, "config.toml"))
 	if _, err := Add(context.Background(), root, source, AddOptions{Link: true}); err == nil {
 		t.Fatal("expected metadata error")

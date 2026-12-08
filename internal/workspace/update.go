@@ -45,7 +45,7 @@ func Update(ctx context.Context, start string, options UpdateOptions, report fun
 	if err != nil {
 		return err
 	}
-	repos, err := filterByTags(config.Repositories, options.Tags)
+	repos, err := config.selectedRepositories(options.Tags)
 	if err != nil {
 		return err
 	}

@@ -61,6 +61,14 @@ func newInitCommand() *cobra.Command {
 }
 
 func readDescription(ctx context.Context, reader *bufio.Reader) (string, error) {
+	line, err := readInputLine(ctx, reader)
+	if err != nil {
+		return "", fmt.Errorf("read description (send an empty line to use the placeholder): %w", err)
+	}
+	return line, nil
+}
+
+func readInputLine(ctx context.Context, reader *bufio.Reader) (string, error) {
 	type result struct {
 		line string
 		err  error
@@ -78,7 +86,7 @@ func readDescription(ctx context.Context, reader *bufio.Reader) (string, error) 
 			return strings.TrimSpace(response.line), nil
 		}
 		if response.err != nil {
-			return "", fmt.Errorf("read description (send an empty line to use the placeholder): %w", response.err)
+			return "", response.err
 		}
 		return strings.TrimSpace(response.line), nil
 	}

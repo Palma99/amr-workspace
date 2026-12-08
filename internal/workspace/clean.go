@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type CleanOptions struct {
@@ -52,19 +51,9 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 	if err != nil {
 		return err
 	}
-	remaining, err := cleanIndex(config, indexState.data)
-	if err != nil {
-		return err
-	}
 	results := []CleanResult{{Path: "config.toml", Action: CleanRemove, Message: "AMR workspace configuration"}}
 	if indexState.exists {
-		action, message := CleanKeep, "custom instructions preserved"
-		if remaining == nil {
-			action, message = CleanRemove, "generated AMR index"
-		} else if !bytes.Equal(remaining, indexState.data) {
-			action, message = CleanUpdate, "remove AMR index content; preserve custom instructions"
-		}
-		results = append(results, CleanResult{Path: "AGENTS.md", Action: action, Message: message})
+		results = append(results, CleanResult{Path: "AGENTS.md", Action: CleanRemove, Message: "generated local agent instructions and index"})
 	}
 	var emptyDirectories []int
 	for _, name := range []string{"agents", "docs", "repositories"} {
@@ -115,7 +104,7 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 	}
 	integrationChanges = append(teamChanges, integrationChanges...)
 	if !options.DryRun {
-		if err := applyCleanMetadata(ctx, root, configState, indexState, remaining, os.Remove); err != nil {
+		if err := applyCleanMetadata(ctx, root, configState, indexState, nil, os.Remove); err != nil {
 			return err
 		}
 		// Only remove empty directories. A concurrent new file makes Remove fail
@@ -143,43 +132,6 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 		}
 	}
 	return nil
-}
-
-// cleanIndex removes only a recognized template prefix and the managed section.
-// Unknown or edited boilerplate is treated as user content and retained.
-func cleanIndex(config Config, original []byte) ([]byte, error) {
-	text := string(original)
-	start, end := strings.Index(text, indexStart), strings.Index(text, indexEnd)
-	if start < 0 && end < 0 {
-		if strings.TrimSpace(text) == "" {
-			return nil, nil
-		}
-		return original, nil
-	}
-	if start < 0 || end < start || strings.Count(text, indexStart) != 1 || strings.Count(text, indexEnd) != 1 {
-		return nil, fmt.Errorf("invalid repository index markers in AGENTS.md; no files removed")
-	}
-	generated, err := renderIndex(config, nil, false)
-	if err != nil {
-		return nil, err
-	}
-	templateText := string(generated)
-	templateStart, templateEnd := strings.Index(templateText, indexStart), strings.Index(templateText, indexEnd)
-	if templateStart < 0 || templateEnd < templateStart {
-		return nil, fmt.Errorf("embedded AMR template has invalid index markers; no files removed")
-	}
-	prefix := templateText[:templateStart]
-	suffix := templateText[templateEnd+len(indexEnd):]
-	before, after := text[:start], text[end+len(indexEnd):]
-	if before == prefix {
-		before = ""
-		after = strings.TrimPrefix(after, suffix)
-	}
-	remaining := before + after
-	if strings.TrimSpace(remaining) == "" {
-		return nil, nil
-	}
-	return []byte(remaining), nil
 }
 
 func applyCleanMetadata(ctx context.Context, root string, configState, indexState fileState, remaining []byte, remove func(string) error) error {

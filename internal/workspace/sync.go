@@ -50,12 +50,12 @@ func Sync(ctx context.Context, start string, options SyncOptions) error {
 	return syncRoot(ctx, root, options)
 }
 
-func syncRoot(ctx context.Context, root string, options SyncOptions) error {
+func syncRoot(ctx context.Context, root string, options SyncOptions) (err error) {
 	config, err := LoadConfig(root)
 	if err != nil {
 		return err
 	}
-	repos, err := filterByTags(config.Repositories, options.Tags)
+	repos, err := config.selectedRepositories(options.Tags)
 	if err != nil {
 		return err
 	}
@@ -73,6 +73,11 @@ func syncRoot(ctx context.Context, root string, options SyncOptions) error {
 	if err := saveWorkspace(root, config); err != nil {
 		return err
 	}
+	// Refresh availability after cloning, including partial failures or cancellation.
+	defer func() {
+		// Preserve both the operation and generation error.
+		err = errors.Join(err, saveWorkspace(root, config))
+	}()
 	failures := 0
 	seen := make(map[string]bool)
 	for _, repo := range repos {
@@ -161,9 +166,17 @@ func cloneInto(ctx context.Context, source, destination string) error {
 	return os.Rename(filepath.Join(tmp, "repo"), destination)
 }
 
+// CloneOptions configures the initial synchronization and persistent local selection.
+type CloneOptions struct {
+	SyncOptions
+	Exclude []string
+	// Select returns repository references to exclude, before any child clone runs.
+	Select func([]Repository) ([]string, error)
+}
+
 // Clone clones a workspace repository shared by a team into directory, or
 // into a directory named after the URL, then synchronizes it.
-func Clone(ctx context.Context, start, source, directory string, options SyncOptions) (string, error) {
+func Clone(ctx context.Context, start, source, directory string, options CloneOptions) (string, error) {
 	if strings.HasPrefix(source, "-") {
 		return "", fmt.Errorf("invalid workspace URL %q", source)
 	}
@@ -191,9 +204,33 @@ func Clone(ctx context.Context, start, source, directory string, options SyncOpt
 	if err := cloneInto(ctx, cloneSource, root); err != nil {
 		return "", err
 	}
-	if _, err := LoadConfig(root); err != nil {
+	config, err := LoadConfig(root)
+	if err != nil {
 		removeErr := os.RemoveAll(root)
 		return "", errors.Join(fmt.Errorf("the cloned repository is not an amr-workspace workspace: %w", err), removeErr)
 	}
-	return root, syncRoot(ctx, root, options)
+	if options.Select != nil && len(options.Exclude) > 0 {
+		return root, fmt.Errorf("cannot combine repository selection with explicit exclusions")
+	}
+	excluded := options.Exclude
+	if options.Select != nil {
+		excluded, err = options.Select(append([]Repository(nil), config.Repositories...))
+		if err != nil {
+			return root, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return root, err
+	}
+	if err := config.excludeLocally(excluded); err != nil {
+		return root, err
+	}
+	// Validate filters before persisting the selection.
+	if _, err := config.selectedRepositories(options.Tags); err != nil {
+		return root, err
+	}
+	if err := saveWorkspace(root, config); err != nil {
+		return root, err
+	}
+	return root, syncRoot(ctx, root, options.SyncOptions)
 }

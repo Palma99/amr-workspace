@@ -51,14 +51,7 @@ func TestAddLocalRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	indexPath := filepath.Join(root, "AGENTS.md")
-	initial, err := os.ReadFile(indexPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	original := string(initial) + "\nCustom agent guidance: keep this text.\n"
-	if err := os.WriteFile(indexPath, []byte(original), 0644); err != nil {
-		t.Fatal(err)
-	}
+	writeTestFile(t, filepath.Join(root, customAgentsFile), "Custom agent guidance: keep this text.\n")
 	path, err := Add(context.Background(), filepath.Join(root, "docs"), "../../source.git", AddOptions{Description: "Source code"})
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +63,7 @@ func TestAddLocalRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(index), strings.Split(original, indexStart)[0]) || !strings.Contains(string(index), "Custom agent guidance: keep this text.") || strings.Contains(string(index), "[source]") || !strings.Contains(readTestFile(t, filepath.Join(root, "agents.local.md")), "[source](repositories/source/) — Source code") {
+	if !strings.Contains(string(index), "Custom agent guidance: keep this text.") || !strings.Contains(string(index), "[source](repositories/source/) — Source code") {
 		t.Fatalf("unexpected index: %s", index)
 	}
 	config, err := LoadConfig(root)

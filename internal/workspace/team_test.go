@@ -69,7 +69,7 @@ func TestGitignorePatterns(t *testing.T) {
 		{Name: "cloned", Path: "repositories/cloned"},
 		{Name: "mine", Path: "scratch", Local: true},
 	}}
-	want := []string{"/config.local.toml", "/agents.local.md", "/repositories/", "/api/", `/apps/a\*b\?\[c]\ /`}
+	want := []string{"/config.local.toml", "/AGENTS.md", "/repositories/", "/api/", `/apps/a\*b\?\[c]\ /`}
 	if got := gitignorePatterns(config); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("patterns = %q, want %q", got, want)
 	}
@@ -103,12 +103,12 @@ func TestTeamWorkflow(t *testing.T) {
 	if !strings.Contains(readTestFile(t, filepath.Join(lead, ".git", "info", "exclude")), "/scratch/") {
 		t.Fatal("local repository not excluded for this clone")
 	}
-	if index := readTestFile(t, filepath.Join(lead, "AGENTS.md")); strings.Contains(index, "scratch") {
-		t.Fatalf("shared index lists a local repository: %s", index)
+	if index := readTestFile(t, filepath.Join(lead, "AGENTS.md")); !strings.Contains(index, "[scratch](scratch/)") {
+		t.Fatalf("local index omits a personal repository: %s", index)
 	}
 	gitCommand(t, "-C", lead, "add", ".")
 	staged := gitCommand(t, "-C", lead, "diff", "--cached", "--name-only")
-	if staged != ".gitignore\nAGENTS.md\nCLAUDE.md\nREADME.md\nconfig.toml" {
+	if staged != ".gitignore\nCLAUDE.md\nREADME.md\nconfig.toml" {
 		t.Fatalf("staged files = %q", staged)
 	}
 	gitCommand(t, "-C", lead, "commit", "-qm", "workspace")
@@ -116,13 +116,13 @@ func TestTeamWorkflow(t *testing.T) {
 
 	// A new member clones only the backend area first.
 	var cloned []string
-	newcomer, err := Clone(context.Background(), t.TempDir(), "git@example.com:team/platform.git", "", SyncOptions{
+	newcomer, err := Clone(context.Background(), t.TempDir(), "git@example.com:team/platform.git", "", CloneOptions{SyncOptions: SyncOptions{
 		Tags: []string{"backend"},
 		Report: func(result SyncResult) error {
 			cloned = append(cloned, result.Repository.Name+":"+string(result.Status))
 			return nil
 		},
-	})
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,8 +152,8 @@ func TestTeamWorkflow(t *testing.T) {
 	if status := gitCommand(t, "-C", newcomer, "status", "--porcelain"); status != "" {
 		t.Fatalf("newcomer's workspace is not clean: %q", status)
 	}
-	if !strings.Contains(readTestFile(t, filepath.Join(newcomer, localIndexFile)), "[mine](repositories/mine/)") {
-		t.Fatal("local link missing from agents.local.md")
+	if !strings.Contains(readTestFile(t, filepath.Join(newcomer, "AGENTS.md")), "[mine](repositories/mine/)") {
+		t.Fatal("local link missing from AGENTS.md")
 	}
 	// Removing the link and syncing re-creates it from config.local.toml.
 	if err := os.Remove(filepath.Join(newcomer, "repositories", "mine")); err != nil {
@@ -225,7 +225,7 @@ func TestCloneRejectsNonWorkspace(t *testing.T) {
 	remotes := teamGit(t)
 	publish(t, remotes, "plain")
 	parent := t.TempDir()
-	if _, err := Clone(context.Background(), parent, "git@example.com:team/plain.git", "", SyncOptions{}); err == nil || !strings.Contains(err.Error(), "not an amr-workspace") {
+	if _, err := Clone(context.Background(), parent, "git@example.com:team/plain.git", "", CloneOptions{}); err == nil || !strings.Contains(err.Error(), "not an amr-workspace") {
 		t.Fatalf("Clone error = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(parent, "plain")); !os.IsNotExist(err) {
@@ -234,7 +234,7 @@ func TestCloneRejectsNonWorkspace(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(parent, "taken"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Clone(context.Background(), parent, "git@example.com:team/plain.git", "taken", SyncOptions{}); err == nil {
+	if _, err := Clone(context.Background(), parent, "git@example.com:team/plain.git", "taken", CloneOptions{}); err == nil {
 		t.Fatal("existing destination must be rejected")
 	}
 }

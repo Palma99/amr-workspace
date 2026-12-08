@@ -43,7 +43,7 @@ func TestExcludeRegisteredRepositoryPersistsAndCanBeRemoved(t *testing.T) {
 			if !strings.Contains(readTestFile(t, filepath.Join(root, ".gitignore")), "/apps/backend/") {
 				t.Fatal("excluded path lost Git ignore rule")
 			}
-			for _, index := range []string{"AGENTS.md", localIndexFile} {
+			for _, index := range []string{"AGENTS.md"} {
 				data, err := os.ReadFile(filepath.Join(root, index))
 				if err != nil && !os.IsNotExist(err) {
 					t.Fatal(err)

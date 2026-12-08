@@ -96,7 +96,7 @@ while entering descriptions, the configuration and index are left unchanged.
 of repositories with paths relative to the workspace root.
 The configuration is validated before repositories are added: syntax errors,
 invalid names, and unsupported versions stop the command.
-The format remains compatible with workspaces from the first version:
+Example:
 
 ```toml
 version = 1
@@ -204,8 +204,8 @@ are also reported and left in place.
 The summary distinguishes `planned`, `moved`, `unchanged`, `skipped`, and `blocked`.
 
 Moves preserve Git history, staged and unstaged changes, and untracked files.
-On completion, the command updates paths in the configuration and the managed
-section of `AGENTS.md`, preserving names, descriptions, URLs, and custom instructions.
+On completion, the command updates paths in the configuration and regenerates
+`AGENTS.md`, preserving names, descriptions, URLs, and instructions in `agents.custom.md`.
 If a move or the final save fails, it attempts to return repositories already
 moved to their original paths and reports any rollback errors.
 Empty intermediate directories, such as `apps/`, are preserved.
@@ -224,11 +224,8 @@ amr-workspace clean
 ```
 
 `clean` removes `config.toml`, including the project list and saved descriptions.
-It also removes `AGENTS.md` when it contains only the generated template. If the
-file contains custom instructions, it removes the managed index section and
-preserves the user's text. The initial template text is removed only if it is
-still recognizable; modified boilerplate or content from other templates is
-preserved. Malformed index markers stop cleanup before any writes.
+It also removes the fully generated `AGENTS.md`. Team instructions in
+`agents.custom.md` are preserved. Direct edits to `AGENTS.md` are not preserved.
 
 The `agents/`, `docs/`, and `repositories/` directories are removed only if they
 are empty and are not themselves registered as projects. Repositories, Git
@@ -241,7 +238,7 @@ search for or clean workspaces in parent directories. It does not uninstall the 
 If removing the configuration fails after the index has been changed, the command
 attempts to restore `AGENTS.md` to its previous state.
 
-Cleanup also removes `config.local.toml`, `agents.local.md`, and the managed blocks
+Cleanup also removes `config.local.toml` and the managed blocks
 in `.gitignore` and `.git/info/exclude`. `.gitignore` is deleted only if it contains
 no other rules. The workspace's Git repository is left untouched.
 
@@ -251,7 +248,7 @@ no other rules. The workspace's Git repository is left untouched.
 amr-workspace update
 ```
 
-`update` visits all repositories registered in `config.toml` sequentially and
+`update` visits active shared and personal repositories sequentially and
 pulls the current branch from its upstream using fast-forward only. It also works
 with repositories added using `--link`, updating the original working copy.
 
@@ -280,10 +277,12 @@ using Go's `text/template`. The `{{ .WorkspaceName }}` variable holds the worksp
 name, and `{{ .Repositories }}` holds the index entries. The generated file includes
 the workspace layout, guidance for working in individual repositories, and a
 repository index section. Rebuild the CLI to distribute template changes.
-In existing workspaces, only the section between the
-`amr-workspace:repositories:start` and `amr-workspace:repositories:end` markers is
-updated; text outside it is preserved. If the file has no markers, the section is
-appended without removing manual lists.
+The entire `AGENTS.md` is regenerated and ignored by Git. It includes shared and
+personal repositories active in this copy, marks selected repositories that are
+unavailable locally, and omits locally excluded repositories. Put team instructions
+in the optional, versioned `agents.custom.md`: its Markdown is incorporated verbatim
+into the generated document, without template expansion. Do not edit `AGENTS.md`
+directly. Run `sync` after changing team instructions or pulling workspace changes.
 
 Use this initial version with one command at a time per workspace.
 The `agents/` and `docs/` directories start empty; skill and tool management will
@@ -308,7 +307,7 @@ In `config.toml`, tags appear as `tags = ["backend", "shared"]` in the repositor
 entry and can also be edited manually.
 
 Each repository in the `AGENTS.md` index lists its tags. If any tags exist, the
-managed section also includes a "Repositories by tag" list to help agents choose
+generated document also includes a "Repositories by tag" list to help agents choose
 which repositories to start with when a task concerns a particular area.
 `update --tag` uses the same tags to select repositories to update.
 
@@ -349,20 +348,20 @@ the rest of each file's content.
 
 ## Working with a team
 
-The workspace itself is a Git repository: the team shares the index, descriptions,
+The workspace itself is a Git repository: the team shares the catalog, instructions, descriptions,
 tags, integrations, skills, and documentation, while each repository remains an
 independent clone with its own history.
 
 | File                    | Shared | Content                                                   |
 | ----------------------- | ------ | --------------------------------------------------------- |
 | `config.toml`           | Yes    | Name, repositories with shareable URLs, tags, integrations |
-| `AGENTS.md`             | Yes    | Shared repository index and agent instructions             |
+| `agents.custom.md`      | Yes    | Optional team instructions incorporated into AGENTS.md     |
+| `AGENTS.md`             | No     | Generated instructions and active local repository index   |
 | `README.md`             | Yes    | Operational guide for workspace users                      |
 | `agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
 | `CLAUDE.md`, `GEMINI.md` | Yes    | Agent tool integrations                                   |
 | `.gitignore`            | Yes    | Excludes shared repositories and local files               |
-| `config.local.toml`     | No     | Links and repositories available only on this machine      |
-| `agents.local.md`       | No     | Generated index of local repositories                      |
+| `config.local.toml`     | No     | Personal repositories, links, and exact local exclusions    |
 
 For the person creating the workspace:
 
@@ -393,10 +392,53 @@ recreates missing local links, and updates the index, `.gitignore`, and integrat
 files. `--update` also updates existing repositories, like `update`; `--tag` limits
 the selection. Shared repositories without a URL are reported as `skipped`.
 
+### Personal repository selection
+
+In a terminal, `clone` asks whether to include every repository. Choose no to see
+names, paths, descriptions, and tags, then enter the numbers to exclude. The choice
+is saved only in `config.local.toml`; the team's catalog is never reduced.
+Without a terminal, clone includes all repositories unless exclusions are supplied.
+
+```sh
+amr-workspace clone WORKSPACE_URL --all
+amr-workspace clone WORKSPACE_URL --exclude platform/api --exclude platform/infra
+# Force interactive selection, including with piped input:
+amr-workspace clone WORKSPACE_URL --interactive
+# Change your selection later:
+amr-workspace exclude platform/api --local
+amr-workspace exclude platform/api --local --remove
+amr-workspace sync
+```
+
+Local exclusions accept a registered name or exact workspace-relative repository
+path. Names must be unambiguous. Unlike shared exclusions, these do not exclude
+descendants or remove catalog entries. Existing files are never deleted.
+`sync`, `sync --update`, `update`, and `reorganize` respect local exclusions;
+`init` retains excluded catalog entries without refreshing their discovered metadata.
+Tags filter the active selection and never re-enable excluded repositories.
+`clone --tag` remains a one-time filter, not a saved personal profile.
+
+A file with only local exclusions is valid:
+
+```toml
+excluded_repositories = ["platform/api", "platform/infra"]
+```
+
+New team repositories are included automatically on the next `sync`. Stale
+exclusions do not block synchronization; remove them using their saved exact path.
+If input ends or selection is cancelled, no child repositories are downloaded and
+no partial selection is saved. The workspace clone remains available: run `sync`
+to include all, or use `exclude --local` before syncing to set your preferences.
+
+A normal `git clone` does not include `AGENTS.md`. Run `amr-workspace sync` before
+starting an agent; it generates instructions from the current configuration and
+`agents.custom.md`. Instructions are refreshed after downloads, including partial
+failures. Only one AMR command should run at a time in each workspace.
+
 ### Shared and local repositories
 
 A repository is shared when it has a URL that others can clone (SSH, HTTPS, or
-`host:path`). The following are local and kept out of shared files:
+`host:path`). The following are registered locally and included only in the generated local index:
 
 - Links created with `add --link`.
 - Repositories without `origin` or with a local path as their URL, even if
@@ -411,7 +453,7 @@ those entries to `config.local.toml` on the next save.
 Repositories can live anywhere in the workspace, for example at the root after
 running `init` on an existing directory. The managed `.gitignore` block therefore
 covers more than `repositories/`: it is regenerated on each change with the path
-of every shared repository, plus `config.local.toml` and `agents.local.md`.
+of every shared repository, plus `config.local.toml` and the generated `AGENTS.md`.
 
 Local repositories outside `repositories/` are excluded in `.git/info/exclude`,
 which applies only to the current clone. This keeps `.gitignore` identical for

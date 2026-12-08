@@ -76,8 +76,8 @@ func Reorganize(ctx context.Context, start string, options ReorganizeOptions, re
 			moves++
 		}
 	}
-	// This also catches invalid index markers before any directories are moved.
-	write, err := prepareWorkspace(root, updated)
+	// Validate and render metadata before any directories are moved.
+	_, err = prepareWorkspace(root, updated)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,13 @@ func Reorganize(ctx context.Context, start string, options ReorganizeOptions, re
 		}
 		return nil
 	}
-	if err := applyReorganization(ctx, root, plan, write.save); err != nil {
+	if err := applyReorganization(ctx, root, plan, func() error {
+		refreshed, err := prepareWorkspace(root, updated)
+		if err != nil {
+			return err
+		}
+		return refreshed.save()
+	}); err != nil {
 		return err
 	}
 	for i := range plan {
@@ -143,6 +149,8 @@ func planReorganization(ctx context.Context, root, start string, config Config) 
 		entry := ReorganizeResult{Repository: repo, Destination: repo.Path, Status: ReorganizeUnchanged, Message: "already inside repositories/"}
 		source := filepath.Join(root, filepath.FromSlash(repo.Path))
 		switch {
+		case config.locallyExcluded(repo):
+			entry.Status, entry.Message = ReorganizeSkipped, "excluded in this local copy"
 		case repo.Type == "symlink":
 			entry.Status, entry.Message = ReorganizeSkipped, "registered symbolic link kept in place"
 		default:

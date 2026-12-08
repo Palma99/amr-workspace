@@ -7,6 +7,7 @@ import (
 	"amr-workspace/internal/workspace"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 func newSyncCommand() *cobra.Command {
@@ -35,13 +36,17 @@ func newSyncCommand() *cobra.Command {
 }
 
 func newCloneCommand() *cobra.Command {
-	var options workspace.SyncOptions
+	var options workspace.CloneOptions
+	var all, interactive bool
 	command := &cobra.Command{
 		Use:   "clone <workspace-url> [directory]",
-		Short: "Clone a team workspace and all its repositories",
+		Short: "Clone a team workspace and select its repositories",
 		Long: "Clone a workspace repository shared by the team, then run sync in it:\n" +
 			"clone its repositories and create the agent integration files.\n" +
-			"Use --tag to clone only the repositories of some areas; run sync later for the rest.",
+			"In a terminal, choose all repositories or exclude some for this copy only.\n" +
+			"Use --all to skip selection, --exclude for persistent local exclusions, or --interactive to force a prompt.\n" +
+			"Without a terminal, all repositories are included unless --exclude is provided.\n" +
+			"The --tag filter applies only to this clone; it does not persist the selection.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()
@@ -52,9 +57,16 @@ func newCloneCommand() *cobra.Command {
 			if len(args) > 1 {
 				directory = args[1]
 			}
+			cloneOptions := options
+			input, terminal := cmd.InOrStdin().(*os.File)
+			terminal = terminal && term.IsTerminal(int(input.Fd()))
+			if interactive || (terminal && !all && len(options.Exclude) == 0 && len(options.Tags) == 0) {
+				cloneOptions.Select = repositorySelector(cmd)
+			}
 			var root string
-			err = runSync(cmd, options, func(options workspace.SyncOptions) error {
-				root, err = workspace.Clone(cmd.Context(), cwd, args[0], directory, options)
+			err = runSync(cmd, options.SyncOptions, func(syncOptions workspace.SyncOptions) error {
+				cloneOptions.SyncOptions = syncOptions
+				root, err = workspace.Clone(cmd.Context(), cwd, args[0], directory, cloneOptions)
 				return err
 			})
 			if root != "" {
@@ -65,7 +77,13 @@ func newCloneCommand() *cobra.Command {
 			return err
 		},
 	}
-	addSyncFlags(command, &options)
+	addSyncFlags(command, &options.SyncOptions)
+	command.Flags().BoolVar(&all, "all", false, "Include all repositories without prompting")
+	command.Flags().BoolVar(&interactive, "interactive", false, "Prompt for the local repository selection")
+	command.Flags().StringArrayVar(&options.Exclude, "exclude", nil, "Repository name or exact path to exclude in this copy (repeatable)")
+	command.MarkFlagsMutuallyExclusive("all", "interactive", "exclude")
+	command.MarkFlagsMutuallyExclusive("interactive", "tag")
+	command.MarkFlagsMutuallyExclusive("all", "tag")
 	return command
 }
 

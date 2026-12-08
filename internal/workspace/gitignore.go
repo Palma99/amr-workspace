@@ -16,7 +16,7 @@ const gitignoreEnd = "# amr-workspace:end"
 // repositories go in .git/info/exclude instead, so .gitignore stays the same
 // for every member of the team.
 func gitignorePatterns(config Config) []string {
-	patterns := append([]string{"/" + localConfigFile, "/" + localIndexFile, "/repositories/"}, repositoryPatterns(config.Repositories, false)...)
+	patterns := append([]string{"/" + localConfigFile, "/AGENTS.md", "/repositories/"}, repositoryPatterns(config.Repositories, false)...)
 	for _, excluded := range config.ExcludedRepositories {
 		patterns = append(patterns, "/"+gitignoreEscape(path.Clean(excluded))+"/")
 	}
@@ -147,15 +147,6 @@ func planCleanTeamFiles(root string) ([]integrationChange, error) {
 		changes = append(changes, integrationChange{
 			result: IntegrationResult{File: localConfigFile, Action: IntegrationRemoved, Message: "repositories registered only on this machine"},
 			apply:  func() error { return os.Remove(localPath) },
-		})
-	}
-	localIndexPath := filepath.Join(root, localIndexFile)
-	if local, err := readState(localIndexPath); err != nil {
-		return nil, err
-	} else if local.exists {
-		changes = append(changes, integrationChange{
-			result: IntegrationResult{File: localIndexFile, Action: IntegrationRemoved, Message: "generated index of local repositories"},
-			apply:  func() error { return os.Remove(localIndexPath) },
 		})
 	}
 	if exclude, err := prepareGitExclude(root, Config{}); err != nil {

@@ -67,6 +67,9 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 		known[path.Clean(repo.Path)] = i
 	}
 	for _, repo := range discovered {
+		if config.locallyExcluded(repo) {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}

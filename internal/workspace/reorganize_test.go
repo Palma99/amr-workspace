@@ -39,7 +39,7 @@ func TestReorganizeDryRunMoveAndRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	indexPath, configPath := filepath.Join(root, "AGENTS.md"), filepath.Join(root, "config.toml")
-	writeTestFile(t, indexPath, readTestFile(t, indexPath)+"\nCustom footer.\n")
+	writeTestFile(t, filepath.Join(root, customAgentsFile), "Custom footer.\n")
 	originalIndex, originalConfig := readTestFile(t, indexPath), readTestFile(t, configPath)
 	configStat, err := os.Stat(configPath)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestReorganizeDryRunMoveAndRepeat(t *testing.T) {
 		t.Fatal("untracked work was lost")
 	}
 	newIndex, newConfig := readTestFile(t, indexPath), readTestFile(t, configPath)
-	if !strings.Contains(newIndex, "[backend](repositories/backend/)") || !strings.HasSuffix(newIndex, "\nCustom footer.\n") {
+	if !strings.Contains(newIndex, "[backend](repositories/backend/)") || !strings.Contains(newIndex, "Custom footer.\n") {
 		t.Fatalf("incorrect index: %s", newIndex)
 	}
 	for _, old := range []string{"backend", "apps/frontend"} {
@@ -150,7 +150,9 @@ func TestReorganizeConflictsPreventAllMoves(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario == "invalid index" {
-				writeTestFile(t, filepath.Join(root, "AGENTS.md"), indexStart)
+				if err := os.Mkdir(filepath.Join(root, customAgentsFile), 0755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			beforeConfig, beforeIndex := readTestFile(t, filepath.Join(root, "config.toml")), readTestFile(t, filepath.Join(root, "AGENTS.md"))
 			for _, dry := range []bool{true, false} {
