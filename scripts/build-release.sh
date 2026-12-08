@@ -44,7 +44,7 @@ for platform in darwin linux; do
         (
             cd -- "$source_dir"
             CGO_ENABLED=0 GOOS=$platform GOARCH=$architecture \
-                go build -mod=readonly -trimpath -ldflags='-s -w' -o "$binary_dir/amw" ./cmd/amw
+                go build -mod=readonly -trimpath -ldflags="-s -w -X amr-workspace/internal/buildinfo.Version=$version -X amr-workspace/internal/buildinfo.Repository=$repository" -o "$binary_dir/amw" ./cmd/amw
         )
         tar -czf "$staging_dir/amr-workspace_${version}_${platform}_${architecture}.tar.gz" -C "$binary_dir" amw
     done

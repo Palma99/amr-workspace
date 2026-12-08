@@ -19,11 +19,10 @@ Go is needed only to develop the CLI or build it from source.
 Install the latest precompiled release without Go or a local source checkout:
 
 ```sh
-curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/palma99/amr-workspace/releases/latest/download/install.sh | bash
 ```
 
-Replace `OWNER/REPOSITORY` with this CLI's public GitHub repository. The command
-becomes available after the first release has been published using the workflow
+The command becomes available after the first release has been published using the workflow
 below. The published installer automatically knows which repository to download from.
 
 The Bash installer detects macOS/Linux and AMD64/ARM64, downloads the matching
@@ -33,8 +32,8 @@ requires no compiler, Python, package manager, or `sudo`.
 To choose a destination or pin a version:
 
 ```sh
-curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash -s -- --bin-dir "$HOME/go/bin"
-curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash -s -- --version v1.2.3
+curl -fsSL https://github.com/palma99/amr-workspace/releases/latest/download/install.sh | bash -s -- --bin-dir "$HOME/go/bin"
+curl -fsSL https://github.com/palma99/amr-workspace/releases/latest/download/install.sh | bash -s -- --version v1.2.3
 ```
 
 The version is resolved once before downloading the archive and checksum, so both
@@ -52,8 +51,35 @@ amw --help
 
 Rerun the installation command to upgrade. If Bash has cached an old binary path,
 run `hash -r`. When running `install.sh` directly from a source checkout, supply
-`--repo OWNER/REPOSITORY` or set `AMR_REPO`; the checkout version contains a
+`--repo palma99/amr-workspace` or set `AMR_REPO`; the checkout version contains a
 placeholder that the release builder replaces automatically.
+
+### Upgrade the CLI
+
+```sh
+amw --version
+amw upgrade --check
+amw upgrade
+```
+
+`upgrade` checks the latest stable GitHub Release, downloads the archive for the
+current platform, verifies its SHA-256 checksum, and checks the new executable's
+version before atomically replacing the current binary. It does not need a
+workspace or a Go compiler and does not change workspace files. `--check` only
+reports availability. Matching or newer installed versions are left alone;
+prereleases are never selected automatically.
+
+Official release binaries embed their version and source repository. Builds
+installed directly with `go install` report `dev`; supply the repository explicitly:
+
+```sh
+amw upgrade --repo palma99/amr-workspace
+```
+
+Symlink installations should be updated through their installer or package manager.
+If the executable directory is not writable, rerun the public installer with a
+writable `--bin-dir`. Binaries from before the introduction of `upgrade` need one
+manual reinstall to obtain this command; later versions can update themselves.
 
 ### Build from source
 
@@ -95,7 +121,7 @@ Each archive contains the `amw` executable.
 To build the same assets locally without publishing (requires Go):
 
 ```sh
-bash scripts/build-release.sh v0.1.0 OWNER/REPOSITORY dist
+bash scripts/build-release.sh v0.1.0 palma99/amr-workspace dist
 ```
 
 The builder refuses to overwrite existing release assets. Use a fresh output

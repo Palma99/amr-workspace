@@ -16,11 +16,10 @@ You need Git and the `amw` CLI in your PATH, plus access to this workspace
 and the project repositories listed in `config.toml`. Use the SSH keys or HTTPS
 credentials configured for your GitHub account; Git handles authentication.
 
-If the CLI is not installed, ask your team for its public GitHub repository.
-Replace `OWNER/AMR_CLI_REPOSITORY` below with the CLI repository's owner and name:
+If the CLI is not installed, run the following command in a terminal:
 
 ```sh
-curl -fsSL https://github.com/OWNER/AMR_CLI_REPOSITORY/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/palma99/amr-workspace/releases/latest/download/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 amw --help
 ```
@@ -29,7 +28,9 @@ The Bash installer downloads a precompiled binary for macOS or Linux on
 Intel/AMD64 or ARM64 and verifies its SHA-256 checksum. Go is not required.
 It needs `curl`, `tar`, and `sha256sum` or `shasum`, and installs in `~/.local/bin`.
 Use `bash -s -- --bin-dir /your/bin/directory` after the pipe to select another
-destination. Rerun the command to upgrade, or add `--version v1.2.3` to pin a release.
+destination. After installation, update the CLI with `amw upgrade` or check with
+`amw upgrade --check`. Show the installed version with `amw --version`.
+You can also rerun the installer with `--version v1.2.3` to pin a release.
 The CLI repository must have published at least one release. Git is still needed
 for workspace and repository operations.
 

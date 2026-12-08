@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 
+	"amr-workspace/internal/buildinfo"
+
 	"github.com/spf13/cobra"
 )
 
@@ -19,10 +21,12 @@ func Run(ctx context.Context, args []string, out io.Writer) error {
 func newRootCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "amw",
+		Version:       buildinfo.Version,
 		Short:         "Manage multi-repository workspaces for coding agents",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newDocsCommand(), newCreateCommand(), newAddCommand(), newInitCommand(), newExcludeCommand(), newUpdateCommand(), newReorganizeCommand(), newCleanCommand(), newTagCommand(), newIntegrateCommand(), newSyncCommand(), newCloneCommand())
+	root.SetVersionTemplate("amw {{.Version}}\n")
+	root.AddCommand(newUpgradeCommand(), newDocsCommand(), newCreateCommand(), newAddCommand(), newInitCommand(), newExcludeCommand(), newUpdateCommand(), newReorganizeCommand(), newCleanCommand(), newTagCommand(), newIntegrateCommand(), newSyncCommand(), newCloneCommand())
 	return root
 }
