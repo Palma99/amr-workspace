@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"amr-workspace/internal/bootstrap"
@@ -58,7 +59,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if err := config.validate(); err != nil {
 		return "", fmt.Errorf("%w (use --name to choose a valid workspace name)", err)
 	}
-	discovered, err := discover(ctx, root, options.Recursive, config.ExcludedRepositories...)
+	discovered, err := discover(ctx, root, options.Recursive, config.ExcludedRepositories, config.LocalExcludedRepositories)
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +156,7 @@ func ensureDirectory(dir string) (bool, error) {
 	return false, nil
 }
 
-func discover(ctx context.Context, root string, recursive bool, excluded ...string) ([]Repository, error) {
+func discover(ctx context.Context, root string, recursive bool, excluded, localExcluded []string) ([]Repository, error) {
 	var result []Repository
 	var visit func(string) error
 	visit = func(dir string) error {
@@ -175,7 +176,7 @@ func discover(ctx context.Context, root string, recursive bool, excluded ...stri
 			if err != nil {
 				return err
 			}
-			if isExcluded(filepath.ToSlash(relative), excluded) {
+			if isExcluded(filepath.ToSlash(relative), excluded) || slices.Contains(localExcluded, filepath.ToSlash(relative)) {
 				continue
 			}
 			repo, found, err := inspectRepository(ctx, root, candidate)

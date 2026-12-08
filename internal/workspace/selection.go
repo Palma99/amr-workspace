@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"fmt"
 	"path"
 	"slices"
 )
@@ -54,8 +53,8 @@ func (config *Config) excludeLocally(references []string) error {
 	return nil
 }
 
-// ExcludeLocalRepository disables one exact repository path in this copy only.
-// Removing the exclusion allows the next sync to clone it. Files are never removed.
+// ExcludeLocalRepository disables one exact path in this copy only, even before
+// it is registered or exists. Init skips that directory; files are never removed.
 func ExcludeLocalRepository(start, reference string, remove bool) (string, error) {
 	root, err := Find(start)
 	if err != nil {
@@ -65,21 +64,26 @@ func ExcludeLocalRepository(start, reference string, remove bool) (string, error
 	if err != nil {
 		return "", err
 	}
-	var excluded string
-	if i, resolveErr := resolveRepository(config, reference); resolveErr == nil {
-		excluded = path.Clean(config.Repositories[i].Path)
-	} else {
-		// A stale exclusion can still be removed after the catalog changed.
-		candidate, pathErr := exclusionPath(reference)
-		if !remove || pathErr != nil || !slices.Contains(config.LocalExcludedRepositories, candidate) {
-			return "", resolveErr
+	// Resolve registered names and paths first, preserving ambiguity errors.
+	// Everything else is treated as a literal workspace-relative path.
+	for _, repo := range config.Repositories {
+		if repo.Name == reference || path.Clean(repo.Path) == path.Clean(reference) {
+			i, err := resolveRepository(config, reference)
+			if err != nil {
+				return "", err
+			}
+			reference = config.Repositories[i].Path
+			break
 		}
-		excluded = candidate
+	}
+	excluded, err := exclusionPath(reference)
+	if err != nil {
+		return "", err
 	}
 	if remove {
 		config.LocalExcludedRepositories = slices.DeleteFunc(config.LocalExcludedRepositories, func(value string) bool { return value == excluded })
-	} else if err := config.excludeLocally([]string{excluded}); err != nil {
-		return "", fmt.Errorf("local exclusion: %w", err)
+	} else {
+		config.LocalExcludedRepositories = normalizeExclusions(append(config.LocalExcludedRepositories, excluded))
 	}
 	if err := saveWorkspace(root, config); err != nil {
 		return "", err

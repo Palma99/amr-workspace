@@ -182,9 +182,20 @@ amr-workspace exclude platform/api --local --remove
 amr-workspace sync
 ```
 
-Local exclusions are exact repository paths stored in `config.local.toml`; they
-preserve the shared catalog and existing files. They apply to `sync`, `update`,
-and `reorganize`, even with a tag filter. `init` retains their registrations.
+Local exclusions are stored in `config.local.toml` and preserve the shared catalog
+and existing files. Use a registered name or a literal path relative to the workspace
+root, even before it is registered or exists, for example:
+
+```sh
+amr-workspace exclude ./tuko-backoffice-old --local
+```
+
+They disable exact registered paths in `sync`, `update`, and `reorganize`, even
+with a tag filter. `init` skips excluded directories before inspecting Git metadata
+or descending into them, while retaining existing registrations. They also add
+local Git ignore rules without modifying the shared `.gitignore`.
+After removing an exclusion, run `sync` for registered repositories or `init`
+to discover unregistered ones.
 New repositories added by the team are included by the next `sync`.
 `clone --tag frontend` is only a one-time filter; use local exclusions to persist
 personal choices. If clone selection is interrupted, the workspace remains, no child

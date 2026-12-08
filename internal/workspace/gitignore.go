@@ -101,7 +101,7 @@ func removeManaged(text, startMarker, endMarker, file string) (string, bool, err
 }
 
 // prepareGitExclude manages a block in .git/info/exclude, the ignore file of
-// this clone only, for local repositories outside repositories/. It returns
+// this clone only, for local repositories and excluded paths. It returns
 // nil when the workspace is not the root of a Git repository.
 func prepareGitExclude(root string, config Config) (*pendingFile, error) {
 	info, err := os.Lstat(filepath.Join(root, ".git"))
@@ -111,12 +111,15 @@ func prepareGitExclude(root string, config Config) (*pendingFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(root, ".git", "info", "exclude")
-	old, err := readState(path)
+	excludePath := filepath.Join(root, ".git", "info", "exclude")
+	old, err := readState(excludePath)
 	if err != nil {
 		return nil, err
 	}
 	patterns := repositoryPatterns(config.Repositories, true)
+	for _, excluded := range config.LocalExcludedRepositories {
+		patterns = append(patterns, "/"+gitignoreEscape(path.Clean(excluded))+"/")
+	}
 	var text string
 	if len(patterns) == 0 {
 		remaining, found, err := removeManaged(string(old.data), gitignoreStart, gitignoreEnd, ".git/info/exclude")
@@ -130,10 +133,10 @@ func prepareGitExclude(root string, config Config) (*pendingFile, error) {
 			return nil, err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(excludePath), 0755); err != nil {
 		return nil, err
 	}
-	return &pendingFile{path: path, old: old, data: []byte(text)}, nil
+	return &pendingFile{path: excludePath, old: old, data: []byte(text)}, nil
 }
 
 // planCleanTeamFiles prepares removing config.local.toml and the managed

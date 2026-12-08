@@ -450,11 +450,23 @@ amr-workspace exclude platform/api --local --remove
 amr-workspace sync
 ```
 
-Local exclusions accept a registered name or exact workspace-relative repository
-path. Names must be unambiguous. Unlike shared exclusions, these do not exclude
-descendants or remove catalog entries. Existing files are never deleted.
-`sync`, `sync --update`, `update`, and `reorganize` respect local exclusions;
-`init` retains excluded catalog entries without refreshing their discovered metadata.
+Local exclusions accept a registered name or a literal workspace-relative path,
+even when that path is not registered or does not exist yet. Names must be
+unambiguous; unknown references are interpreted as paths relative to the workspace
+root, including when invoked from a subdirectory. Absolute paths, globs, and paths
+outside the workspace are rejected. For example:
+
+```sh
+amr-workspace exclude ./tuko-backoffice-old --local
+```
+
+Existing files are never deleted and catalog entries are preserved. `sync`,
+`sync --update`, `update`, and `reorganize` disable only exact registered paths,
+not their registered descendants. `init` skips excluded directories before Git
+inspection without descending into them; it retains any existing catalog entries.
+Excluded paths are ignored in this clone's `.git/info/exclude`, keeping the shared
+`.gitignore` unchanged. After removing a local exclusion, run `sync` to restore a
+registered repository or `init` to discover one that was not registered.
 Tags filter the active selection and never re-enable excluded repositories.
 `clone --tag` remains a one-time filter, not a saved personal profile.
 

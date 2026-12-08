@@ -144,8 +144,8 @@ func TestLocalExclusionsAndPersonalRepositoriesRoundTrip(t *testing.T) {
 	if readTestFile(t, filepath.Join(root, "config.toml")) != before {
 		t.Fatal("shared catalog changed")
 	}
-	if _, err := ExcludeLocalRepository(root, "typo", false); err == nil {
-		t.Fatal("unknown repository accepted")
+	if _, err := ExcludeLocalRepository(root, "../outside", false); err == nil {
+		t.Fatal("path outside the workspace accepted")
 	}
 	for _, input := range []string{"../outside", ".", "/absolute", "apps/*", ""} {
 		writeTestFile(t, filepath.Join(root, localConfigFile), "excluded_repositories = [\""+input+"\"]\n")
@@ -264,5 +264,125 @@ func TestSyncRefreshesAvailabilityAfterPartialCloneFailure(t *testing.T) {
 	index := readTestFile(t, filepath.Join(root, "AGENTS.md"))
 	if strings.Count(index, "(not available locally; run amr-workspace sync)") != 1 || !strings.Contains(index, "[api](api/) — Description not set. (not available locally") {
 		t.Fatalf("stale availability: %s", index)
+	}
+}
+
+func TestUnregisteredLocalExclusionSkipsInitAndPreservesSharedFiles(t *testing.T) {
+	teamGit(t)
+	root, err := CreateWith(t.TempDir(), "workspace", CreateOptions{Git: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitCommand(t, "-C", root, "add", ".")
+	gitCommand(t, "-C", root, "commit", "-qm", "workspace")
+	repo := filepath.Join(root, "tuko-backoffice-old")
+	gitCommand(t, "init", "-q", repo)
+	gitCommand(t, "-C", repo, "remote", "add", "origin", "https://example.com/team/old.git")
+	writeTestFile(t, filepath.Join(repo, "work.txt"), "unfinished work")
+	configBefore := readTestFile(t, filepath.Join(root, "config.toml"))
+	ignoreBefore := readTestFile(t, filepath.Join(root, ".gitignore"))
+	// Paths remain relative to the workspace root even when invoked in docs/.
+	for _, reference := range []string{"./tuko-backoffice-old", "tuko-backoffice-old/"} {
+		excluded, err := ExcludeLocalRepository(filepath.Join(root, "docs"), reference, false)
+		if err != nil || excluded != "tuko-backoffice-old" {
+			t.Fatalf("exclude %q: %q, %v", reference, excluded, err)
+		}
+	}
+	for _, recursive := range []bool{false, true} {
+		if _, err := Init(context.Background(), root, InitOptions{Recursive: recursive, Describe: func(Repository) (string, error) { t.Fatal("excluded repository prompted"); return "", nil }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Sync(context.Background(), root, SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Update(context.Background(), root, UpdateOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	config, err := LoadConfig(root)
+	if err != nil || len(config.Repositories) != 0 || !reflect.DeepEqual(config.LocalExcludedRepositories, []string{"tuko-backoffice-old"}) {
+		t.Fatalf("config: %+v, %v", config, err)
+	}
+	if readTestFile(t, filepath.Join(root, "config.toml")) != configBefore || readTestFile(t, filepath.Join(root, ".gitignore")) != ignoreBefore {
+		t.Fatal("local exclusion modified shared files")
+	}
+	if status := gitCommand(t, "-C", root, "status", "--porcelain"); status != "" {
+		t.Fatalf("unregistered repo is not ignored locally: %s", status)
+	}
+	if strings.Contains(readTestFile(t, filepath.Join(root, "AGENTS.md")), "tuko-backoffice-old") {
+		t.Fatal("excluded path added to agent index")
+	}
+	if readTestFile(t, filepath.Join(repo, "work.txt")) != "unfinished work" {
+		t.Fatal("repository files changed")
+	}
+	// Removing the local rule makes an unregistered repository discoverable again.
+	if _, err := ExcludeLocalRepository(root, "./tuko-backoffice-old", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Init(context.Background(), root, InitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	config, err = LoadConfig(root)
+	if err != nil || len(config.Repositories) != 1 || config.Repositories[0].Path != "tuko-backoffice-old" || len(config.LocalExcludedRepositories) != 0 {
+		t.Fatalf("rediscovery: %+v, %v", config, err)
+	}
+}
+
+func TestLocalExclusionBeforePathExistsSkipsGitInspection(t *testing.T) {
+	root, err := Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExcludeLocalRepository(root, "apps/old", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "apps", "old"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Invalid Git metadata would fail inspection if init visited the excluded path.
+	writeTestFile(t, filepath.Join(root, "apps", "old", ".git"), "not a git directory")
+	gitCommand(t, "init", "-q", filepath.Join(root, "apps", "older"))
+	if _, err := Init(context.Background(), root, InitOptions{Recursive: true}); err != nil {
+		t.Fatal(err)
+	}
+	config, err := LoadConfig(root)
+	if err != nil || len(config.Repositories) != 1 || config.Repositories[0].Path != "apps/older" {
+		t.Fatalf("sibling discovery: %+v, %v", config, err)
+	}
+}
+
+func TestUnregisteredLocalExclusionRejectsInvalidAndAmbiguousReferences(t *testing.T) {
+	root, err := Create(t.TempDir(), "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := Config{Version: configVersion, Name: "workspace", Repositories: []Repository{{Name: "api", Path: "apps/api"}, {Name: "api", Path: "services/api"}}}
+	if err := saveWorkspace(root, config); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExcludeLocalRepository(root, "existing-rule", false); err != nil {
+		t.Fatal(err)
+	}
+	before := readTestFile(t, filepath.Join(root, localConfigFile))
+	for _, reference := range []string{"", ".", "..", "../outside", "/outside", "apps/*", "apps\\repo", "apps\nrepo", "api"} {
+		for _, remove := range []bool{false, true} {
+			_, err := ExcludeLocalRepository(root, reference, remove)
+			if err == nil {
+				t.Errorf("accepted %q (remove=%v)", reference, remove)
+			}
+			if reference == "api" && err != nil && !strings.Contains(err.Error(), "ambiguous") {
+				t.Errorf("lost ambiguity error: %v", err)
+			}
+		}
+	}
+	if got := readTestFile(t, filepath.Join(root, localConfigFile)); got != before {
+		t.Fatal("invalid reference modified local config")
+	}
+	if _, err := ExcludeLocalRepository(root, "apps/api", false); err != nil {
+		t.Fatal(err)
+	}
+	config, err = LoadConfig(root)
+	if err != nil || len(config.activeRepositories()) != 1 || config.activeRepositories()[0].Path != "services/api" {
+		t.Fatalf("explicit path: %+v, %v", config, err)
 	}
 }
