@@ -22,6 +22,14 @@ func commitUpdateFile(t *testing.T, dir, name, content string) {
 
 func newUpdateFixture(t *testing.T) *updateFixture {
 	t.Helper()
+	// Merge fixture setup needs an identity even with --no-commit.
+	// Keep fixtures independent of the developer's or CI runner's Git configuration.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "AMR Test")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "AMR Test")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
 	parent := t.TempDir()
 	f := &updateFixture{seed: filepath.Join(parent, "seed"), remote: filepath.Join(parent, "remote.git")}
 	gitCommand(t, "init", "--bare", "--initial-branch=main", f.remote)
