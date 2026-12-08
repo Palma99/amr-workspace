@@ -64,7 +64,7 @@ func syncRoot(ctx context.Context, root string, options SyncOptions) (err error)
 		return err
 	}
 	// Git does not keep empty directories, so a fresh clone may lack them.
-	for _, name := range []string{"agents", "docs"} {
+	for _, name := range []string{".agents", "docs"} {
 		if _, err := ensureDirectory(filepath.Join(root, name)); err != nil {
 			return err
 		}

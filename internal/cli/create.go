@@ -16,7 +16,7 @@ func newCreateCommand() *cobra.Command {
 		Use:   "create <workspace-name>",
 		Short: "Create a new workspace",
 		Long: "Create a new workspace, initialized as a Git repository to share with the team.\n" +
-			"Commit config.toml, AGENTS.md, agents/ and docs/; .gitignore excludes the repositories.\n" + integrationHelp(),
+			"Commit config.toml, agents.custom.md (if present), .agents/ and docs/; .gitignore excludes repositories and generated AGENTS.md.\n" + integrationHelp(),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()

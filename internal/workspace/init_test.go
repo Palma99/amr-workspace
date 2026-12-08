@@ -196,7 +196,7 @@ func TestInitConflictsDoNotOverwriteFiles(t *testing.T) {
 			} else if _, err := os.Stat(filepath.Join(root, "config.toml")); !os.IsNotExist(err) {
 				t.Fatalf("failed init left a config: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(root, "agents")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(root, ".agents")); !os.IsNotExist(err) {
 				t.Fatalf("failed init left a support directory: %v", err)
 			}
 		})

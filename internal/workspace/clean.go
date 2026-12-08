@@ -56,7 +56,7 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 		results = append(results, CleanResult{Path: "AGENTS.md", Action: CleanRemove, Message: "generated local agent instructions and index"})
 	}
 	var emptyDirectories []int
-	for _, name := range []string{"agents", "docs", "repositories"} {
+	for _, name := range []string{".agents", "docs", "repositories"} {
 		info, err := os.Lstat(filepath.Join(root, name))
 		if os.IsNotExist(err) {
 			continue

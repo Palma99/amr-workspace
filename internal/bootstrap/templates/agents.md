@@ -8,7 +8,7 @@ to the current task before loading their instructions or source code.
 
 ## Workspace layout
 
-- `agents/`: shared agent skills and tools.
+- `.agents/`: shared agent resources; put versioned skills in `.agents/skills/<name>/SKILL.md`.
 - `docs/`: workspace documentation and notes about relationships between repositories.
 - `config.toml`: workspace name and configuration format version.
 - `repositories/`: default destination for newly cloned repositories. Existing

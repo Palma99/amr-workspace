@@ -4,7 +4,7 @@ This workspace solve the problem of working with multiple repositories by provid
 The coding agent will be running in a workspace that is structured as follows:
 ```
 amr-workspace/
-├── agents/                # Contains the code for the agents such as skills and tools
+├── .agents/                # Contains the code for the agents such as skills and tools
 ├── docs/                  # Contains documentation for the workspace and agents
 ├── config.toml             # Workspace configuration file
 ├── agents.custom.md       # Optional versioned team instructions

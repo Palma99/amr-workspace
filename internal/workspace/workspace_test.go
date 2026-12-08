@@ -15,7 +15,7 @@ func TestCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"agents", "docs", "repositories", "config.toml", "AGENTS.md"} {
+	for _, path := range []string{".agents", "docs", "repositories", "config.toml", "AGENTS.md"} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Errorf("missing %s: %v", path, err)
 		}

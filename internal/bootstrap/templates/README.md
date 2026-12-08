@@ -168,11 +168,18 @@ New repositories added by the team are included by the next `sync`.
 personal choices. If clone selection is interrupted, the workspace remains, no child
 repositories are downloaded, and you can set exclusions before running `sync`.
 
+## Share skills
+
+Put team skills in `.agents/skills/<name>/SKILL.md` with any supporting resources
+and commit them to the workspace repository. Teammates receive changes with
+`git pull`. AMR preserves the contents of `.agents/`; `clean` removes this directory
+only when empty. Agent-specific directories are handled by integrations when supported.
+
 ## Work with your team
 
 The workspace and each project have separate Git histories. Commit workspace
 configuration, this README, `agents.custom.md`, `.gitignore`, and shared files under
-`agents/` and `docs/` in the workspace repository. Commit project changes inside
+`.agents/` and `docs/` in the workspace repository. Commit project changes inside
 each project repository.
 
 `config.local.toml` and generated `AGENTS.md` are machine-local and ignored by Git.

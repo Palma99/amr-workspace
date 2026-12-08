@@ -114,7 +114,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 		return "", err
 	}
 	var created []string
-	for _, name := range []string{"agents", "docs"} {
+	for _, name := range []string{".agents", "docs"} {
 		dir := filepath.Join(root, name)
 		added, err := ensureDirectory(dir)
 		if err != nil {

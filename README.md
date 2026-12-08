@@ -34,7 +34,7 @@ and initializes the workspace as a Git repository to share with your team
 
 ```text
 my-workspace/
-├── agents/
+├── .agents/
 ├── docs/
 ├── config.toml
 ├── AGENTS.md
@@ -68,7 +68,7 @@ links, hidden directories, `node_modules/`, and `vendor/`.
 The scan covers working copies with `.git`, not bare repositories.
 
 The workspace name defaults to the directory name; use `--name` to choose another.
-Only missing support directories, `agents/` and `docs/`, are created.
+Only missing support directories, `.agents/` and `docs/`, are created.
 Conflicts with existing files or unrecognized configurations produce an error.
 
 Both `create` and `init` add an operational `README.md` at the workspace root
@@ -227,7 +227,7 @@ amr-workspace clean
 It also removes the fully generated `AGENTS.md`. Team instructions in
 `agents.custom.md` are preserved. Direct edits to `AGENTS.md` are not preserved.
 
-The `agents/`, `docs/`, and `repositories/` directories are removed only if they
+The `.agents/`, `docs/`, and `repositories/` directories are removed only if they
 are empty and are not themselves registered as projects. Repositories, Git
 history, local changes, symbolic links, and nonempty directories are preserved.
 Projects moved with `reorganize` remain at their current locations.
@@ -285,8 +285,10 @@ into the generated document, without template expansion. Do not edit `AGENTS.md`
 directly. Run `sync` after changing team instructions or pulling workspace changes.
 
 Use this initial version with one command at a time per workspace.
-The `agents/` and `docs/` directories start empty; skill and tool management will
-be added later.
+The `.agents/` and `docs/` directories start empty. Share skills by committing
+`.agents/skills/<name>/SKILL.md` and any supporting resources to the workspace
+repository. Git distributes skill changes to the team. Agent-specific directories
+belong to the corresponding integrations; AMR does not create them by default.
 
 ## Group repositories with tags
 
@@ -358,7 +360,7 @@ independent clone with its own history.
 | `agents.custom.md`      | Yes    | Optional team instructions incorporated into AGENTS.md     |
 | `AGENTS.md`             | No     | Generated instructions and active local repository index   |
 | `README.md`             | Yes    | Operational guide for workspace users                      |
-| `agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
+| `.agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
 | `CLAUDE.md`, `GEMINI.md` | Yes    | Agent tool integrations                                   |
 | `.gitignore`            | Yes    | Excludes shared repositories and local files               |
 | `config.local.toml`     | No     | Personal repositories, links, and exact local exclusions    |
@@ -387,7 +389,7 @@ amr-workspace clone git@github.com:example/platform-workspace.git --tag frontend
 
 After pulling the workspace with `git pull`, run `amr-workspace sync` to clone
 repositories added by teammates. `sync` never moves or deletes repositories and
-can be run again at any time: it creates missing `agents/` and `docs/` directories,
+can be run again at any time: it creates missing `.agents/` and `docs/` directories,
 recreates missing local links, and updates the index, `.gitignore`, and integration
 files. `--update` also updates existing repositories, like `update`; `--tag` limits
 the selection. Shared repositories without a URL are reported as `skipped`.

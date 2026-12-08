@@ -129,7 +129,7 @@ func TestTeamWorkflow(t *testing.T) {
 	if filepath.Base(newcomer) != "platform" || strings.Join(cloned, ",") != "api:cloned" {
 		t.Fatalf("clone = %s, %v", newcomer, cloned)
 	}
-	for _, path := range []string{"api/README", "CLAUDE.md", "agents", "docs"} {
+	for _, path := range []string{"api/README", "CLAUDE.md", ".agents", "docs"} {
 		if _, err := os.Stat(filepath.Join(newcomer, path)); err != nil {
 			t.Errorf("missing %s: %v", path, err)
 		}

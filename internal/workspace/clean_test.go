@@ -32,7 +32,7 @@ func TestCleanGeneratedWorkspaceAndDryRun(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(root, "config.toml")); err != nil || !info.ModTime().Equal(beforeInfo.ModTime()) {
 		t.Fatal("dry run rewrote config.toml")
 	}
-	for _, name := range []string{"agents", "docs", "repositories"} {
+	for _, name := range []string{".agents", "docs", "repositories"} {
 		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
 			t.Fatalf("dry run removed %s", name)
 		}
@@ -62,7 +62,7 @@ func TestCleanPreservesProjectsContentAndLinks(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(root, "backend", "work.txt"), "unfinished work")
 	writeTestFile(t, filepath.Join(root, "docs", "notes.md"), "user notes")
-	writeTestFile(t, filepath.Join(root, "agents", "skill.md"), "user skill")
+	writeTestFile(t, filepath.Join(root, ".agents", "skill.md"), "user skill")
 	before := gitCommand(t, "-C", filepath.Join(root, "backend"), "status", "--porcelain")
 	if err := Clean(context.Background(), root, CleanOptions{}, nil); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestCleanPreservesProjectsContentAndLinks(t *testing.T) {
 			t.Fatalf("project removed: %s: %v", path, err)
 		}
 	}
-	if readTestFile(t, filepath.Join(root, "backend", "work.txt")) != "unfinished work" || readTestFile(t, filepath.Join(external, "keep.txt")) != "external work" || readTestFile(t, filepath.Join(root, "docs", "notes.md")) != "user notes" || readTestFile(t, filepath.Join(root, "agents", "skill.md")) != "user skill" {
+	if readTestFile(t, filepath.Join(root, "backend", "work.txt")) != "unfinished work" || readTestFile(t, filepath.Join(external, "keep.txt")) != "external work" || readTestFile(t, filepath.Join(root, "docs", "notes.md")) != "user notes" || readTestFile(t, filepath.Join(root, ".agents", "skill.md")) != "user skill" {
 		t.Fatal("user content changed")
 	}
 	if after := gitCommand(t, "-C", filepath.Join(root, "backend"), "status", "--porcelain"); after != before {
