@@ -1,31 +1,113 @@
 # Agent Multi Repo Workspace
 
 A Go CLI for creating multi-repository workspaces for development with coding agents.
+The executable command is `amw`.
 
 The CLI uses [Cobra](https://github.com/spf13/cobra) for commands, help, and shell
 completion, and [Viper](https://github.com/spf13/viper) to read and write TOML configuration.
 
 ## Requirements
 
-- Go 1.26 or later to build the CLI.
-- Git available in your PATH to discover or add repositories.
+- macOS or Linux, on Intel/AMD64 or ARM64.
+- Bash 3.2+, `curl`, `tar`, and `sha256sum` or `shasum` for the installer.
+- Git in your PATH for workspace operations.
+
+Go is needed only to develop the CLI or build it from source.
 
 ## Installation
 
+Install the latest precompiled release without Go or a local source checkout:
+
 ```sh
-go install ./cmd/amr-workspace
+curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash
 ```
 
-The binary is installed in `GOBIN`, or in `$(go env GOPATH)/bin` if `GOBIN` is
-not set. Add this directory to your PATH.
+Replace `OWNER/REPOSITORY` with this CLI's public GitHub repository. The command
+becomes available after the first release has been published using the workflow
+below. The published installer automatically knows which repository to download from.
+
+The Bash installer detects macOS/Linux and AMD64/ARM64, downloads the matching
+binary, verifies its SHA-256 checksum, and installs it as `~/.local/bin/amw`. It
+requires no compiler, Python, package manager, or `sudo`.
+
+To choose a destination or pin a version:
+
+```sh
+curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash -s -- --bin-dir "$HOME/go/bin"
+curl -fsSL https://github.com/OWNER/REPOSITORY/releases/latest/download/install.sh | bash -s -- --version v1.2.3
+```
+
+The version is resolved once before downloading the archive and checksum, so both
+come from the same release. The old binary is retained if download, verification,
+or the runtime check fails. Symbolic links and directories at the binary destination
+are preserved. Shell profiles are not edited; the installer prints any needed PATH
+instructions and warns if another installation takes precedence.
+
+For the default destination, add this to your shell profile or run it in your shell:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+amw --help
+```
+
+Rerun the installation command to upgrade. If Bash has cached an old binary path,
+run `hash -r`. When running `install.sh` directly from a source checkout, supply
+`--repo OWNER/REPOSITORY` or set `AMR_REPO`; the checkout version contains a
+placeholder that the release builder replaces automatically.
+
+### Build from source
+
+Developers can still install from a checkout using Go 1.26 or later:
+
+```sh
+go install ./cmd/amw
+```
+
+This installs in `GOBIN`, or `$(go env GOPATH)/bin` when `GOBIN` is not set.
+
+### Publish a release
+
+The GitHub Actions workflow in `.github/workflows/release.yml` tests the code,
+builds binaries for the four supported platforms, and publishes a GitHub Release
+when a version tag is pushed:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Push the workflow and scripts to the repository before pushing the tag. Ensure
+GitHub Actions is enabled and allowed to write release contents. The workflow
+uses the repository's built-in `GITHUB_TOKEN`; no personal access token is needed.
+Tags such as `v0.2.0-rc.1` produce prereleases, which are not used by the default
+latest-stable installer. An explicit `--version` can install a prerelease.
+
+Each release includes:
+
+- `amr-workspace_<tag>_darwin_amd64.tar.gz`
+- `amr-workspace_<tag>_darwin_arm64.tar.gz`
+- `amr-workspace_<tag>_linux_amd64.tar.gz`
+- `amr-workspace_<tag>_linux_arm64.tar.gz`
+- `checksums.txt` and an `install.sh` with the repository address embedded.
+
+Each archive contains the `amw` executable.
+
+To build the same assets locally without publishing (requires Go):
+
+```sh
+bash scripts/build-release.sh v0.1.0 OWNER/REPOSITORY dist
+```
+
+The builder refuses to overwrite existing release assets. Use a fresh output
+directory for another build. Release assets in `dist/` are ignored by Git.
 
 ## Usage
 
 ```sh
-amr-workspace create my-workspace
+amw create my-workspace
 cd my-workspace
-amr-workspace add https://github.com/example/backend.git --description "API and business logic"
-amr-workspace add git@github.com:example/frontend.git --description "Web interface" --tag web
+amw add https://github.com/example/backend.git --description "API and business logic"
+amw add git@github.com:example/frontend.git --description "Web interface" --tag web
 ```
 
 `create` generates the following structure without overwriting existing directories
@@ -46,18 +128,18 @@ my-workspace/
 To join a workspace already shared by your team, run a single command:
 
 ```sh
-amr-workspace clone git@github.com:example/platform-workspace.git
+amw clone git@github.com:example/platform-workspace.git
 ```
 
 ## Initialize an existing directory
 
 ```sh
 cd directory-with-repositories
-amr-workspace init
+amw init
 # Or, from another directory:
-amr-workspace init ./directory-with-repositories --recursive --name my-platform
+amw init ./directory-with-repositories --recursive --name my-platform
 # To enter descriptions during initialization:
-amr-workspace init --with-descriptions
+amw init --with-descriptions
 ```
 
 `init` registers repositories at their current paths without moving or modifying them.
@@ -133,7 +215,7 @@ resolved relative to the current directory. Git handles SSH/HTTPS authentication
 To link an existing local project, including one outside the workspace:
 
 ```sh
-amr-workspace add /path/to/backend --link --description "API and business logic"
+amw add /path/to/backend --link --description "API and business logic"
 ```
 
 `--link` creates `repositories/<name>` as a symbolic link to the original working
@@ -157,11 +239,11 @@ an agent should read it:
 
 ```sh
 # Prompt for the file path and description:
-amr-workspace docs add
+amw docs add
 # Or supply both values for scripts:
-amr-workspace docs add architecture/services.md --description "Service boundaries and API contracts"
+amw docs add architecture/services.md --description "Service boundaries and API contracts"
 # An optional docs/ prefix is accepted:
-amr-workspace docs add docs/onboarding.md --description "Local development setup"
+amw docs add docs/onboarding.md --description "Local development setup"
 ```
 
 Paths are relative to the workspace's `docs/` directory, even when the command is
@@ -191,13 +273,13 @@ Commit the document files and `config.toml` so teammates receive the same catalo
 ## Exclude a repository
 
 ```sh
-amr-workspace exclude backend
-amr-workspace exclude apps/experiments
+amw exclude backend
+amw exclude apps/experiments
 # Also available during the first initialization (repeatable flag):
-amr-workspace init --recursive --exclude apps/experiments
+amw init --recursive --exclude apps/experiments
 # To undo an exclusion, use the saved path:
-amr-workspace exclude apps/experiments --remove
-amr-workspace init --recursive
+amw exclude apps/experiments --remove
+amw init --recursive
 ```
 
 `exclude` accepts a registered repository name or a path relative to the workspace
@@ -219,8 +301,8 @@ their entries in `config.local.toml` instead.
 Run these commands from the root of an initialized workspace:
 
 ```sh
-amr-workspace reorganize --dry-run
-amr-workspace reorganize
+amw reorganize --dry-run
+amw reorganize
 ```
 
 `--dry-run` shows the plan and conflicts without creating directories, moving
@@ -257,8 +339,8 @@ move. Avoid concurrent changes during reorganization.
 From the workspace root:
 
 ```sh
-amr-workspace clean --dry-run
-amr-workspace clean
+amw clean --dry-run
+amw clean
 ```
 
 `clean` removes `config.toml`, including the project list and saved descriptions.
@@ -283,7 +365,7 @@ no other rules. The workspace's Git repository is left untouched.
 ## Update repositories
 
 ```sh
-amr-workspace update
+amw update
 ```
 
 `update` visits active shared and personal repositories sequentially and
@@ -306,7 +388,7 @@ nonzero exit code if at least one project fails. Skipped projects are not treate
 as errors. Pressing Ctrl+C stops processing subsequent projects.
 
 With `--tag`, only repositories with at least one of the specified tags are
-updated, for example `amr-workspace update --tag backend,shared`. A tag that
+updated, for example `amw update --tag backend,shared`. A tag that
 matches no repositories produces an error to help catch typos.
 
 `create` and `init` generate `AGENTS.md` from the embedded template
@@ -333,10 +415,10 @@ belong to the corresponding integrations; AMR does not create them by default.
 Tags group related repositories, such as `backend`, `mobile`, or `shared`:
 
 ```sh
-amr-workspace add git@github.com:example/api.git --tag backend,shared
-amr-workspace tag add frontend web shared
-amr-workspace tag remove api shared
-amr-workspace tag list
+amw add git@github.com:example/api.git --tag backend,shared
+amw tag add frontend web shared
+amw tag remove api shared
+amw tag list
 ```
 
 Identify a repository by name or by its workspace-relative path; if multiple
@@ -363,11 +445,11 @@ Each agent tool reads its own instruction file at the project root.
 | `gemini` | `GEMINI.md` | Gemini CLI                                | Import `@./AGENTS.md`         |
 
 ```sh
-amr-workspace create my-workspace --integrate claude,agents
-amr-workspace init --integrate gemini
-amr-workspace integrate claude gemini
-amr-workspace integrate --list
-amr-workspace integrate --remove gemini
+amw create my-workspace --integrate claude,agents
+amw init --integrate gemini
+amw integrate claude gemini
+amw integrate --list
+amw integrate --remove gemini
 ```
 
 Enabled tools are saved in `config.toml` as `integrations = [...]`.
@@ -406,26 +488,26 @@ independent clone with its own history.
 For the person creating the workspace:
 
 ```sh
-amr-workspace create platform --integrate claude,agents
+amw create platform --integrate claude,agents
 cd platform
-amr-workspace add git@github.com:example/api.git --tag backend --description "Public API"
+amw add git@github.com:example/api.git --tag backend --description "Public API"
 git add . && git commit -m "Team workspace"
 git remote add origin git@github.com:example/platform-workspace.git
 git push -u origin main
 ```
 
 Alternatively, start from an existing directory: run `git init`, then
-`amr-workspace init`.
+`amw init`.
 
 For teammates joining the workspace:
 
 ```sh
-amr-workspace clone git@github.com:example/platform-workspace.git
+amw clone git@github.com:example/platform-workspace.git
 # Start with selected areas and sync the rest later:
-amr-workspace clone git@github.com:example/platform-workspace.git --tag frontend
+amw clone git@github.com:example/platform-workspace.git --tag frontend
 ```
 
-After pulling the workspace with `git pull`, run `amr-workspace sync` to clone
+After pulling the workspace with `git pull`, run `amw sync` to clone
 repositories added by teammates. `sync` never moves or deletes repositories and
 can be run again at any time: it creates missing `.agents/` and `docs/` directories,
 recreates missing local links, and updates the index, `.gitignore`, and integration
@@ -440,14 +522,14 @@ is saved only in `config.local.toml`; the team's catalog is never reduced.
 Without a terminal, clone includes all repositories unless exclusions are supplied.
 
 ```sh
-amr-workspace clone WORKSPACE_URL --all
-amr-workspace clone WORKSPACE_URL --exclude platform/api --exclude platform/infra
+amw clone WORKSPACE_URL --all
+amw clone WORKSPACE_URL --exclude platform/api --exclude platform/infra
 # Force interactive selection, including with piped input:
-amr-workspace clone WORKSPACE_URL --interactive
+amw clone WORKSPACE_URL --interactive
 # Change your selection later:
-amr-workspace exclude platform/api --local
-amr-workspace exclude platform/api --local --remove
-amr-workspace sync
+amw exclude platform/api --local
+amw exclude platform/api --local --remove
+amw sync
 ```
 
 Local exclusions accept a registered name or a literal workspace-relative path,
@@ -457,7 +539,7 @@ root, including when invoked from a subdirectory. Absolute paths, globs, and pat
 outside the workspace are rejected. For example:
 
 ```sh
-amr-workspace exclude ./tuko-backoffice-old --local
+amw exclude ./tuko-backoffice-old --local
 ```
 
 Existing files are never deleted and catalog entries are preserved. `sync`,
@@ -482,7 +564,7 @@ If input ends or selection is cancelled, no child repositories are downloaded an
 no partial selection is saved. The workspace clone remains available: run `sync`
 to include all, or use `exclude --local` before syncing to set your preferences.
 
-A normal `git clone` does not include `AGENTS.md`. Run `amr-workspace sync` before
+A normal `git clone` does not include `AGENTS.md`. Run `amw sync` before
 starting an agent; it generates instructions from the current configuration and
 `agents.custom.md`. Instructions are refreshed after downloads, including partial
 failures. Only one AMR command should run at a time in each workspace.
@@ -521,17 +603,19 @@ git config --global url."https://github.com/".insteadOf "git@github.com:"
 ## Development
 
 ```sh
-go run ./cmd/amr-workspace --help
-go run ./cmd/amr-workspace create --help
-go run ./cmd/amr-workspace init --help
-go run ./cmd/amr-workspace docs add --help
-go run ./cmd/amr-workspace update --help
-go run ./cmd/amr-workspace reorganize --help
-go run ./cmd/amr-workspace clean --help
-go run ./cmd/amr-workspace tag --help
-go run ./cmd/amr-workspace integrate --help
-go run ./cmd/amr-workspace sync --help
-go run ./cmd/amr-workspace clone --help
+go run ./cmd/amw --help
+go run ./cmd/amw create --help
+go run ./cmd/amw init --help
+go run ./cmd/amw docs add --help
+go run ./cmd/amw update --help
+go run ./cmd/amw reorganize --help
+go run ./cmd/amw clean --help
+go run ./cmd/amw tag --help
+go run ./cmd/amw integrate --help
+go run ./cmd/amw sync --help
+go run ./cmd/amw clone --help
+bash -n install.sh scripts/build-release.sh scripts/test-install.sh
+bash scripts/test-install.sh
 go test ./...
 go vet ./...
 ```

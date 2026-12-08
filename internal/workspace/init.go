@@ -135,7 +135,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 		return "", err
 	}
 	if err := applyIntegrations(integrationChanges, options.ReportIntegration); err != nil {
-		return "", fmt.Errorf("write integration files (run amr-workspace integrate to retry): %w", err)
+		return "", fmt.Errorf("write integration files (run amw integrate to retry): %w", err)
 	}
 	return root, nil
 }

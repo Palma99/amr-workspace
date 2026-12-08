@@ -262,7 +262,7 @@ func TestSyncRefreshesAvailabilityAfterPartialCloneFailure(t *testing.T) {
 		t.Fatalf("results: %+v, %v", results, err)
 	}
 	index := readTestFile(t, filepath.Join(root, "AGENTS.md"))
-	if strings.Count(index, "(not available locally; run amr-workspace sync)") != 1 || !strings.Contains(index, "[api](api/) — Description not set. (not available locally") {
+	if strings.Count(index, "(not available locally; run amw sync)") != 1 || !strings.Contains(index, "[api](api/) — Description not set. (not available locally") {
 		t.Fatalf("stale availability: %s", index)
 	}
 }

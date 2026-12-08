@@ -57,7 +57,7 @@ func TestTagsAreNormalizedAndRendered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"- [api](repositories/api/) — Description not set. (not available locally; run amr-workspace sync) (tags: `backend`, `shared`)\n",
+		"- [api](repositories/api/) — Description not set. (not available locally; run amw sync) (tags: `backend`, `shared`)\n",
 		"### Repositories by tag\n",
 		"- `shared`: [api](repositories/api/), [web](repositories/web/)\n",
 		"- `frontend`: [web](repositories/web/), [web](apps/web/)\n",

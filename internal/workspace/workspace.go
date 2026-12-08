@@ -72,7 +72,7 @@ func Find(start string) (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("workspace not found: run amr-workspace init or amr-workspace create first")
+			return "", fmt.Errorf("workspace not found: run amw init or amw create first")
 		}
 		dir = parent
 	}

@@ -13,7 +13,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if err := cli.Run(ctx, os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "amr-workspace:", err)
+		fmt.Fprintln(os.Stderr, "amw:", err)
 		os.Exit(1)
 	}
 }

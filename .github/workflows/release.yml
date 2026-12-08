@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Validate and test
+        run: |
+          bash -n install.sh scripts/build-release.sh scripts/test-install.sh
+          bash scripts/test-install.sh
+          go test ./...
+          go vet ./...
+      - name: Build release assets
+        run: bash scripts/build-release.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/install.sh dist/checksums.txt \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${options[@]}"

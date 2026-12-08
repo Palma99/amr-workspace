@@ -26,7 +26,7 @@ func TestWorkspaceOperationalReadme(t *testing.T) {
 				t.Fatal(err)
 			}
 			readme := readTestFile(t, filepath.Join(root, "README.md"))
-			for _, want := range []string{"# platform", "amr-workspace sync", "amr-workspace update", "amr-workspace exclude", "config.local.toml", "descriptions", "AGENTS.md"} {
+			for _, want := range []string{"# platform", "amw sync", "amw update", "amw exclude", "config.local.toml", "descriptions", "AGENTS.md"} {
 				if !strings.Contains(readme, want) {
 					t.Errorf("README missing %q", want)
 				}

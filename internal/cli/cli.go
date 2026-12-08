@@ -18,7 +18,7 @@ func Run(ctx context.Context, args []string, out io.Writer) error {
 
 func newRootCommand() *cobra.Command {
 	root := &cobra.Command{
-		Use:           "amr-workspace",
+		Use:           "amw",
 		Short:         "Manage multi-repository workspaces for coding agents",
 		SilenceUsage:  true,
 		SilenceErrors: true,

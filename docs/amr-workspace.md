@@ -18,12 +18,12 @@ amr-workspace/
 ## Create a new workspace
 Once installed you can create a new workspace by running the following command:
 ```
-amr-workspace create <workspace-name>
+amw create <workspace-name>
 ```
 
 This will create a new directory with the specified workspace name and initialize the necessary structure for agent development.
 
 Once the workspace is created, you can run the following command to add repositories to the workspace:
 ```
-amr-workspace add <repository-url>
+amw add <repository-url>
 ```

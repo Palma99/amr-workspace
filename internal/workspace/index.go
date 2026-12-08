@@ -28,7 +28,7 @@ func renderIndex(root string, config Config) ([]byte, error) {
 			description = "Description not set."
 		}
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(repo.Path), ".git")); err != nil {
-			description += " (not available locally; run amr-workspace sync)"
+			description += " (not available locally; run amw sync)"
 		}
 		repos = append(repos, bootstrap.Repository{Name: markdownText(repo.Name), Path: indexLink(repo.Path), Description: markdownText(description), Tags: tagList(repo.Tags)})
 	}
