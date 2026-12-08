@@ -135,6 +135,28 @@ editing files through them changes the original project.
 This README is created only when missing. You can customize it for your team;
 subsequent `init` runs do not overwrite it.
 
+## Add workspace documentation
+
+```sh
+# Enter a file path and a description when prompted:
+amr-workspace docs add
+# Or provide both values directly:
+amr-workspace docs add architecture/services.md --description "Service boundaries and API contracts"
+```
+
+Paths are relative to `docs/` from anywhere in the workspace; a `docs/` prefix is
+also accepted. AMR creates an empty file and missing parent directories when
+needed, and preserves existing file contents. The description is required and
+saved in the shared `config.toml`. Repeating the command updates the description.
+Commit both the document and its registration to share them with the team.
+
+Only registered files present locally are listed in `AGENTS.md`, with descriptions
+to help agents choose what to read. The documentation section and consultation
+rule are omitted when none are available. Contents are never embedded in the
+index. After editing registrations or restoring a missing file, run `sync`.
+To unregister a document, remove its `[[documentation]]` entry from `config.toml`
+and run `sync`; the document itself is preserved. `clean` preserves docs files too.
+
 ## Group or exclude repositories
 
 ```sh

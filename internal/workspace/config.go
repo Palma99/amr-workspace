@@ -21,6 +21,7 @@ const configVersion = 1
 const localConfigFile = "config.local.toml"
 
 type Config struct {
+	Documentation        []Document   `mapstructure:"documentation"`
 	Version              int          `mapstructure:"version"`
 	Name                 string       `mapstructure:"name"`
 	Repositories         []Repository `mapstructure:"repositories"`
@@ -66,6 +67,14 @@ func LoadConfig(root string) (Config, error) {
 	config.LocalExcludedRepositories = excluded
 	for i := range config.Repositories {
 		config.Repositories[i].Tags = NormalizeTags(config.Repositories[i].Tags)
+	}
+	for i := range config.Documentation {
+		documentPath, err := documentationPath(config.Documentation[i].Path)
+		if err != nil {
+			return Config{}, err
+		}
+		config.Documentation[i].Path = documentPath
+		config.Documentation[i].Description = strings.TrimSpace(config.Documentation[i].Description)
 	}
 	config.Integrations = normalizeIntegrations(config.Integrations)
 	if err := config.validate(); err != nil {
@@ -159,6 +168,23 @@ func (config Config) validate() error {
 		}
 		seen[key] = true
 	}
+	documents := make(map[string]bool)
+	for _, doc := range config.Documentation {
+		normalized, err := documentationPath(doc.Path)
+		if err != nil {
+			return err
+		}
+		if normalized != doc.Path {
+			return fmt.Errorf("documentation path %q must be normalized under docs/", doc.Path)
+		}
+		if strings.TrimSpace(doc.Description) == "" {
+			return fmt.Errorf("documentation %q requires a description", doc.Path)
+		}
+		if documents[normalized] {
+			return fmt.Errorf("duplicate documentation path %q", normalized)
+		}
+		documents[normalized] = true
+	}
 	for _, name := range config.Integrations {
 		if _, ok := findIntegration(name); !ok {
 			return fmt.Errorf("unsupported integration %q: use %s", name, strings.Join(IntegrationNames(), ", "))
@@ -211,7 +237,12 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 	if len(config.ExcludedRepositories) > 0 || v.IsSet("excluded_repositories") {
 		v.Set("excluded_repositories", append([]string{}, config.ExcludedRepositories...))
 	}
-	v = setRepositories(v, encodeRepositories(config.Repositories, false))
+	v = setEntries(v, "repositories", encodeRepositories(config.Repositories, false))
+	documents := make([]map[string]any, 0, len(config.Documentation))
+	for _, doc := range config.Documentation {
+		documents = append(documents, map[string]any{"path": doc.Path, "description": doc.Description})
+	}
+	v = setEntries(v, "documentation", documents)
 	if len(config.Integrations) > 0 || v.IsSet("integrations") {
 		v.Set("integrations", append([]string{}, config.Integrations...))
 	}
@@ -232,7 +263,7 @@ func encodeLocalConfig(config Config, previous fileState) ([]byte, error) {
 	if len(config.LocalExcludedRepositories) > 0 || v.IsSet("excluded_repositories") {
 		v.Set("excluded_repositories", append([]string{}, config.LocalExcludedRepositories...))
 	}
-	return writeViper(setRepositories(v, repos))
+	return writeViper(setEntries(v, "repositories", repos))
 }
 
 func readPrevious(previous []byte) (*viper.Viper, error) {
@@ -246,15 +277,14 @@ func readPrevious(previous []byte) (*viper.Viper, error) {
 	return v, nil
 }
 
-// setRepositories omits the key when there are no entries: an empty
-// "repositories = []" would conflict with [[repositories]] tables added by hand.
-func setRepositories(v *viper.Viper, repos []map[string]any) *viper.Viper {
-	if len(repos) > 0 {
-		v.Set("repositories", repos)
+// setEntries omits an empty table array so entries can also be added by hand.
+func setEntries(v *viper.Viper, key string, entries []map[string]any) *viper.Viper {
+	if len(entries) > 0 {
+		v.Set(key, entries)
 		return v
 	}
 	settings := v.AllSettings()
-	delete(settings, "repositories")
+	delete(settings, key)
 	result := viper.New()
 	result.SetConfigType("toml")
 	for key, value := range settings {

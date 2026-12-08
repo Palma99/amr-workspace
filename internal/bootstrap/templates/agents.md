@@ -9,12 +9,21 @@ to the current task before loading their instructions or source code.
 ## Workspace layout
 
 - `.agents/`: shared agent resources; put versioned skills in `.agents/skills/<name>/SKILL.md`.
-- `docs/`: workspace documentation and notes about relationships between repositories.
-- `config.toml`: workspace name and configuration format version.
+{{ if .Documentation }}- `docs/`: workspace documentation listed in the documentation index below.
+{{ end }}- `config.toml`: workspace name and configuration format version.
 - `repositories/`: default destination for newly cloned repositories. Existing
   repositories can live elsewhere in the workspace; use the paths in the index.
 
-## Selecting repositories for a task
+{{ if .Documentation }}## Workspace documentation
+
+Before selecting repositories or making changes, use the descriptions below to
+identify documentation relevant to the task, especially architecture, contracts,
+and dependencies between repositories. Read only the relevant documents, and
+verify potentially outdated information against the code. Do not preload every document.
+
+{{ range .Documentation }}- [{{ .Label }}]({{ .Path }}) — {{ .Description }}
+{{ end }}
+{{ end }}## Selecting repositories for a task
 
 - Start with the repository list below. Use project names and descriptions to
   select the smallest set of repositories needed for the task.

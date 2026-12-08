@@ -27,7 +27,7 @@ func RenderReadme(workspaceName string) ([]byte, error) {
 }
 
 // RenderAgents builds the initial agent instructions for a workspace.
-func RenderAgents(workspaceName string, repositories []Repository, groups []Group) ([]byte, error) {
+func RenderAgents(workspaceName string, repositories []Repository, groups []Group, documentation []Document) ([]byte, error) {
 	tmpl, err := template.New("AGENTS.md").Option("missingkey=error").Parse(agentsTemplate)
 	if err != nil {
 		return nil, fmt.Errorf("parse AGENTS.md template: %w", err)
@@ -36,7 +36,8 @@ func RenderAgents(workspaceName string, repositories []Repository, groups []Grou
 		WorkspaceName string
 		Repositories  []Repository
 		Groups        []Group
-	}{WorkspaceName: workspaceName, Repositories: repositories, Groups: groups}
+		Documentation []Document
+	}{WorkspaceName: workspaceName, Repositories: repositories, Groups: groups, Documentation: documentation}
 	var output bytes.Buffer
 	if err := tmpl.Execute(&output, data); err != nil {
 		return nil, fmt.Errorf("render AGENTS.md template: %w", err)
@@ -53,4 +54,9 @@ type Repository struct {
 // Group contains a tag and a ready-made list of links to its repositories.
 type Group struct {
 	Tag, Repositories string
+}
+
+// Document contains display-ready metadata, never the document body.
+type Document struct {
+	Path, Label, Description string
 }

@@ -37,7 +37,17 @@ func renderIndex(root string, config Config) ([]byte, error) {
 	for _, group := range tagGroups {
 		groups = append(groups, bootstrap.Group{Tag: group.Tag, Repositories: repositoryLinks(group.Repositories)})
 	}
-	generated, err := bootstrap.RenderAgents(config.Name, repos, groups)
+	var documentation []bootstrap.Document
+	for _, doc := range config.Documentation {
+		exists, err := inspectDocumentation(root, doc.Path)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			documentation = append(documentation, bootstrap.Document{Path: indexLink(doc.Path), Label: markdownText(doc.Path), Description: markdownText(doc.Description)})
+		}
+	}
+	generated, err := bootstrap.RenderAgents(config.Name, repos, groups, documentation)
 	if err != nil {
 		return nil, err
 	}

@@ -150,6 +150,44 @@ move the original project, update the link and its `target`.
 Run AMR commands from the workspace directory: inside a link, your environment
 may resolve the current directory to the original external path.
 
+## Register workspace documentation
+
+Use `docs add` (also available as `doc add`) to register a file and explain when
+an agent should read it:
+
+```sh
+# Prompt for the file path and description:
+amr-workspace docs add
+# Or supply both values for scripts:
+amr-workspace docs add architecture/services.md --description "Service boundaries and API contracts"
+# An optional docs/ prefix is accepted:
+amr-workspace docs add docs/onboarding.md --description "Local development setup"
+```
+
+Paths are relative to the workspace's `docs/` directory, even when the command is
+run from a subdirectory. Missing parent directories and an empty file are created;
+existing files are preserved. Paths outside `docs/`, directories, and symbolic
+links are rejected. A description is required. Input failures or cancellation do
+not save a partial registration. Repeating the command for a path updates its
+description without adding a duplicate or replacing its content.
+
+Registrations are shared in `config.toml`:
+
+```toml
+[[documentation]]
+path = "docs/architecture/services.md"
+description = "Service boundaries and API contracts"
+```
+
+`AGENTS.md` includes a documentation index and guidance to read only relevant
+files when at least one registered document exists locally. Document contents are
+not embedded. Unregistered files are not listed, and missing files are omitted
+without deleting their registrations. Restoring a file and running `sync` brings
+its entry back. Edit descriptions in `config.toml` or repeat `docs add`; to remove a
+registration, delete its `[[documentation]]` entry and run `sync`.
+Commit the document files and `config.toml` so teammates receive the same catalog.
+`clean` preserves document files while removing their metadata with `config.toml`.
+
 ## Exclude a repository
 
 ```sh
@@ -356,7 +394,7 @@ independent clone with its own history.
 
 | File                    | Shared | Content                                                   |
 | ----------------------- | ------ | --------------------------------------------------------- |
-| `config.toml`           | Yes    | Name, repositories with shareable URLs, tags, integrations |
+| `config.toml`           | Yes    | Repositories, documentation descriptions, tags, integrations |
 | `agents.custom.md`      | Yes    | Optional team instructions incorporated into AGENTS.md     |
 | `AGENTS.md`             | No     | Generated instructions and active local repository index   |
 | `README.md`             | Yes    | Operational guide for workspace users                      |
@@ -474,6 +512,7 @@ git config --global url."https://github.com/".insteadOf "git@github.com:"
 go run ./cmd/amr-workspace --help
 go run ./cmd/amr-workspace create --help
 go run ./cmd/amr-workspace init --help
+go run ./cmd/amr-workspace docs add --help
 go run ./cmd/amr-workspace update --help
 go run ./cmd/amr-workspace reorganize --help
 go run ./cmd/amr-workspace clean --help
