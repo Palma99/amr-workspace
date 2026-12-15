@@ -37,14 +37,13 @@ func Update(ctx context.Context, start string, options UpdateOptions, report fun
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	repos, err := config.selectedRepositories(options.Tags)
 	if err != nil {
 		return err
@@ -55,17 +54,18 @@ func Update(ctx context.Context, start string, options UpdateOptions, report fun
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		dir := filepath.Join(root, filepath.FromSlash(repo.Path))
-		physical, err := filepath.EvalSymlinks(dir)
+		physical, present, err := repositoryLocation(root, repo)
 		var result UpdateResult
 		switch {
 		case err != nil:
-			result = updateFailure(fmt.Errorf("repository path unavailable: %w", err))
+			result = updateFailure(err)
+		case !present:
+			result = updateFailure(fmt.Errorf("repository path unavailable: %s", repo.Path))
 		case seen[physical]:
 			result = UpdateResult{Status: UpdateSkipped, Message: "same working tree already processed"}
 		default:
 			seen[physical] = true
-			result = updateRepository(ctx, physical)
+			result = updateRepository(ctx, physical, false)
 		}
 		result.Repository = repo
 		if result.Status == UpdateFailed {
@@ -86,18 +86,25 @@ func Update(ctx context.Context, start string, options UpdateOptions, report fun
 	return nil
 }
 
-func updateRepository(ctx context.Context, dir string) UpdateResult {
-	// Avoid Git implicitly finding an ancestor repository for an invalid entry.
+func checkWorkingTree(ctx context.Context, dir string) error {
+	// Require a root: Git otherwise silently discovers an ancestor workspace.
 	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-		return updateFailure(fmt.Errorf("not a Git working tree root: %w", err))
+		return fmt.Errorf("not a Git working tree root: %w", err)
 	}
 	top, err := updateGit(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return updateFailure(err)
+		return err
 	}
 	top, err = filepath.EvalSymlinks(top)
 	if err != nil || top != dir {
-		return updateFailure(fmt.Errorf("registered path is not a Git working tree root"))
+		return fmt.Errorf("registered path is not a Git working tree root")
+	}
+	return nil
+}
+
+func updateRepository(ctx context.Context, dir string, preview bool) UpdateResult {
+	if err := checkWorkingTree(ctx, dir); err != nil {
+		return updateFailure(err)
 	}
 	gitDir, err := updateGit(ctx, dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -133,6 +140,9 @@ func updateRepository(ctx context.Context, dir string) UpdateResult {
 			return UpdateResult{Status: UpdateSkipped, Message: "no available upstream for the current branch"}
 		}
 		return updateFailure(err)
+	}
+	if preview {
+		return UpdateResult{Status: UpdateStatus(SyncPlanned), Message: "would pull --ff-only"}
 	}
 	before, err := updateGit(ctx, dir, "rev-parse", "--verify", "HEAD")
 	if err != nil {

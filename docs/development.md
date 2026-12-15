@@ -63,7 +63,16 @@ bash scripts/build-release.sh v0.1.0 palma99/amr-workspace dist
 The builder refuses to overwrite existing release assets. Use a fresh output
 directory for another build. Release assets in `dist/` are ignored by Git.
 
+## Configuration compatibility
+
+Keep the AMW identifier independent of the schema version. Bump `configVersion`
+when older writers cannot safely round-trip a new field. Include migration and
+rejection tests for shared and local configuration changes.
+
 ## Local checks
+
+Pull requests and pushes to main run formatting, vet, race tests and installer
+checks on Linux and macOS.
 
 ```sh
 go run ./cmd/amw --help
@@ -77,8 +86,9 @@ go run ./cmd/amw tag --help
 go run ./cmd/amw integrate --help
 go run ./cmd/amw sync --help
 go run ./cmd/amw clone --help
-bash -n install.sh scripts/build-release.sh scripts/test-install.sh
+gofmt -l .
+for script in install.sh scripts/build-release.sh scripts/test-install.sh; do bash -n "$script"; done
 bash scripts/test-install.sh
-go test ./...
+go test -race -count=1 ./...
 go vet ./...
 ```

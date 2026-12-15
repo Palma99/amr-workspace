@@ -31,6 +31,7 @@ func newSyncCommand() *cobra.Command {
 		},
 	}
 	addSyncFlags(command, &options)
+	command.Flags().BoolVar(&options.DryRun, "dry-run", false, "Preview changes without writing files, cloning or pulling")
 	command.Flags().BoolVar(&options.Update, "update", false, "Also pull present repositories with a fast-forward, like update")
 	return command
 }
@@ -88,12 +89,22 @@ func newCloneCommand() *cobra.Command {
 }
 
 func addSyncFlags(command *cobra.Command, options *workspace.SyncOptions) {
+	command.Flags().IntVar(&options.Jobs, "jobs", 1, "Maximum concurrent repositories")
 	command.Flags().StringSliceVar(&options.Tags, "tag", nil, "Only repositories with this tag (repeat or separate with commas)")
 }
 
 // runSync prints each result and a summary around a sync operation.
 func runSync(cmd *cobra.Command, options workspace.SyncOptions, run func(workspace.SyncOptions) error) error {
+	if options.Jobs < 1 {
+		return fmt.Errorf("--jobs must be positive")
+	}
 	out := cmd.OutOrStdout()
+	if options.DryRun {
+		if _, err := fmt.Fprintln(out, "Dry run: no files changed. AGENTS.md would be refreshed after synchronization."); err != nil {
+			return err
+		}
+		options.ReportFile = func(name string) error { _, err := fmt.Fprintln(out, "would create or update", name); return err }
+	}
 	counts := make(map[workspace.SyncStatus]int)
 	options.Report = func(result workspace.SyncResult) error {
 		counts[result.Status]++
@@ -101,7 +112,20 @@ func runSync(cmd *cobra.Command, options workspace.SyncOptions, run func(workspa
 		return err
 	}
 	options.ReportIntegration = integrationReporter(cmd)
+	if options.DryRun {
+		options.ReportIntegration = func(r workspace.IntegrationResult) error {
+			_, err := fmt.Fprintf(out, "integration preview %s: %s\n", r.File, r.Action)
+			return err
+		}
+	}
 	err := run(options)
+	if options.DryRun {
+		_, printErr := fmt.Fprintf(out, "Planned: %d, present: %d, skipped: %d, failed: %d\n", counts[workspace.SyncPlanned], counts[workspace.SyncPresent], counts[workspace.SyncSkipped], counts[workspace.SyncFailed])
+		if err != nil {
+			return err
+		}
+		return printErr
+	}
 	if len(counts) == 0 {
 		if err == nil {
 			_, err = fmt.Fprintln(out, "No repositories to synchronize.")

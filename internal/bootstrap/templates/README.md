@@ -89,6 +89,12 @@ Run the following commands from the workspace root. The `amw` CLI and
 Git must be available in your PATH.
 
 ```sh
+# Check local branches, validate the workspace and preview synchronization.
+amw status
+amw doctor
+amw sync --dry-run
+# Export the active catalog for scripts and agents.
+amw list --json
 # Clone missing repositories listed in the workspace configuration.
 amw sync
 # Check the available repository groups.
@@ -121,10 +127,11 @@ editing files through them changes the original project.
 
 ## Edit descriptions and instructions
 
-- Edit shared repository descriptions, URLs, and tags in `config.toml`.
-- Edit local repository entries in `config.local.toml`.
-- Run `amw init` afterward to refresh the index. Use `--recursive` to
-  discover repositories in deeper directories.
+- AMW manages both TOML files. Use `amw edit api --description "Public API"`,
+  `amw edit api --url git@example.com:team/api.git` or `amw tag add api backend`.
+- Use `amw remove api` to unregister a project while keeping its files.
+  A later `amw init` can discover the directory again.
+- `amw init` overwrites the entire `AGENTS.md` on every run.
 - Put shared custom agent instructions in the optional `agents.custom.md` and commit
   it. Run `amw sync` to incorporate it into `AGENTS.md`.
 - `AGENTS.md` is fully generated and ignored by Git. It lists active shared and
@@ -153,8 +160,8 @@ Only registered files present locally are listed in `AGENTS.md`, with descriptio
 to help agents choose what to read. The documentation section and consultation
 rule are omitted when none are available. Contents are never embedded in the
 index. After editing registrations or restoring a missing file, run `sync`.
-To unregister a document, remove its `[[documentation]]` entry from `config.toml`
-and run `sync`; the document itself is preserved. `clean` preserves docs files too.
+Use `amw docs remove architecture/services.md` to unregister a document while
+keeping the file. `clean` preserves docs files too.
 
 ## Group or exclude repositories
 
@@ -245,5 +252,6 @@ manual updates to paths in scripts, IDE settings, or local dependencies.
 configuration, including descriptions and exclusions. Custom agent instructions
 and this README are preserved.
 
-Use one AMR command at a time in this workspace. Run `amw --help` or
+Use `amw sync --jobs 4` for up to four repositories at once. If a command reports
+a busy workspace, retry when the other command finishes. Run `amw --help` or
 `amw <command> --help` for more options.

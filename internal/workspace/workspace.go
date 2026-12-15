@@ -58,24 +58,15 @@ func CreateWith(parent, name string, options CreateOptions) (root string, err er
 
 // Find locates the nearest workspace, including when invoked from a repository.
 func Find(start string) (string, error) {
-	dir, err := filepath.Abs(start)
+	root, err := findRoot(start)
 	if err != nil {
 		return "", err
 	}
-	for {
-		config, configErr := os.Stat(filepath.Join(dir, "config.toml"))
-		if configErr == nil && !config.IsDir() {
-			if _, err := LoadConfig(dir); err != nil {
-				return "", err
-			}
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", fmt.Errorf("workspace not found: run amw init or amw create first")
-		}
-		dir = parent
+	_, err = LoadConfig(root)
+	if err != nil {
+		return "", err
 	}
+	return root, nil
 }
 
 func repositoryName(source string) (string, error) {
@@ -109,14 +100,13 @@ type AddOptions struct {
 
 // Add clones or links a repository, then registers it in the workspace.
 func Add(ctx context.Context, start, source string, options AddOptions) (string, error) {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return "", err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return "", err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	tags := NormalizeTags(options.Tags)
 	for _, tag := range tags {
 		if err := ValidateTag(tag); err != nil {
@@ -164,14 +154,24 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 		}
 	}
 	relative := "repositories/" + name
+	if isExcluded(relative, config.ExcludedRepositories) {
+		return "", fmt.Errorf("repository path %q is excluded: use exclude --remove first", relative)
+	}
 	destination := filepath.Join(root, filepath.FromSlash(relative))
 	for _, repo := range config.Repositories {
 		if filepath.Clean(filepath.FromSlash(repo.Path)) == filepath.FromSlash(relative) {
 			return "", fmt.Errorf("repository path %q is already registered", relative)
 		}
 	}
-	if _, err := os.Lstat(destination); err == nil {
-		return "", fmt.Errorf("repository %q already exists", name)
+	reuseLink := false
+	if info, err := os.Lstat(destination); err == nil {
+		if options.Link && info.Mode()&os.ModeSymlink != 0 {
+			resolved, err := filepath.EvalSymlinks(destination)
+			reuseLink = err == nil && resolved == target
+		}
+		if !reuseLink {
+			return "", fmt.Errorf("repository %q already exists", name)
+		}
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
@@ -197,8 +197,10 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	entry := Repository{Name: name, Path: relative, URL: remote, Description: options.Description, Tags: tags,
 		Local: options.Local || options.Link || !isPortableRemote(remote)}
 	if options.Link {
-		if err := os.Symlink(target, destination); err != nil {
-			return "", fmt.Errorf("create repository link: %w", err)
+		if !reuseLink {
+			if err := os.Symlink(target, destination); err != nil {
+				return "", fmt.Errorf("create repository link: %w", err)
+			}
 		}
 		entry.Type, entry.Target = "symlink", target
 	} else {
@@ -217,10 +219,10 @@ func Add(ctx context.Context, start, source string, options AddOptions) (string,
 	}
 	config.Repositories = append(config.Repositories, entry)
 	if err := saveWorkspace(root, config); err != nil {
-		if options.Link {
-			_ = os.Remove(destination)
-		} else {
+		if !options.Link {
 			_ = os.RemoveAll(destination)
+		} else if !reuseLink {
+			_ = os.Remove(destination)
 		}
 		return "", fmt.Errorf("register repository: %w", err)
 	}

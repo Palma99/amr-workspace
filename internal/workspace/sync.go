@@ -8,11 +8,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 type SyncStatus string
 
 const (
+	SyncPlanned   SyncStatus = "planned"
 	SyncCloned    SyncStatus = "cloned"
 	SyncLinked    SyncStatus = "linked"
 	SyncPresent   SyncStatus = "present"
@@ -32,7 +34,10 @@ type SyncOptions struct {
 	// Tags limits the sync to repositories with at least one of these tags.
 	Tags []string
 	// Update pulls repositories that are already present, like update.
-	Update bool
+	Update     bool
+	DryRun     bool
+	Jobs       int
+	ReportFile func(string) error
 	// Report receives each repository result; ReportIntegration each agent file.
 	Report            func(SyncResult) error
 	ReportIntegration func(IntegrationResult) error
@@ -43,17 +48,20 @@ type SyncOptions struct {
 // .gitignore and agent integration files, and optionally updates the rest.
 // It never deletes or moves repositories, so it is safe to run repeatedly.
 func Sync(ctx context.Context, start string, options SyncOptions) error {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return err
 	}
-	return syncRoot(ctx, root, options)
+	defer ws.close()
+	return syncRoot(ctx, ws.Root, ws.Config, options)
 }
 
-func syncRoot(ctx context.Context, root string, options SyncOptions) (err error) {
-	config, err := LoadConfig(root)
-	if err != nil {
+func syncRoot(ctx context.Context, root string, config Config, options SyncOptions) (err error) {
+	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if options.Jobs < 0 {
+		return fmt.Errorf("jobs must be positive")
 	}
 	repos, err := config.selectedRepositories(options.Tags)
 	if err != nil {
@@ -63,39 +71,53 @@ func syncRoot(ctx context.Context, root string, options SyncOptions) (err error)
 	if err != nil {
 		return err
 	}
-	// Git does not keep empty directories, so a fresh clone may lack them.
-	for _, name := range []string{".agents", "docs"} {
-		if _, err := ensureDirectory(filepath.Join(root, name)); err != nil {
-			return err
-		}
-	}
-	// Write .gitignore before cloning, so new repositories are never untracked files.
-	if err := saveWorkspace(root, config); err != nil {
+	write, err := prepareWorkspace(root, config)
+	if err != nil {
 		return err
 	}
-	// Refresh availability after cloning, including partial failures or cancellation.
-	defer func() {
-		// Preserve both the operation and generation error.
-		err = errors.Join(err, saveWorkspace(root, config))
-	}()
-	failures := 0
-	seen := make(map[string]bool)
-	for _, repo := range repos {
-		if err := ctx.Err(); err != nil {
+	for _, name := range []string{".agents", "docs"} {
+		dir := filepath.Join(root, name)
+		if options.DryRun {
+			info, statErr := os.Lstat(dir)
+			if os.IsNotExist(statErr) {
+				if options.ReportFile != nil {
+					if err := options.ReportFile(name + "/"); err != nil {
+						return err
+					}
+				}
+			} else if statErr != nil {
+				return statErr
+			} else if !info.IsDir() {
+				return fmt.Errorf("expected a directory without a symlink: %s", dir)
+			}
+		} else if _, err := ensureDirectory(dir); err != nil {
 			return err
 		}
-		result := syncRepository(ctx, root, repo, options.Update, seen)
-		result.Repository = repo
-		if result.Status == SyncFailed {
-			failures++
-		}
-		if options.Report != nil {
-			if err := options.Report(result); err != nil {
-				return err
+	}
+	if options.DryRun {
+		for _, file := range write.files {
+			if file.changes() && options.ReportFile != nil {
+				name, err := filepath.Rel(root, file.path)
+				if err != nil {
+					return err
+				}
+				if err := options.ReportFile(name); err != nil {
+					return err
+				}
 			}
 		}
+		for i := range integrationChanges {
+			integrationChanges[i].apply = nil
+		}
+	} else {
+		// Ignore destinations before cloning and refresh availability even on failure.
+		if err := write.save(); err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, refreshIndex(root)) }()
 	}
-	if err := ctx.Err(); err != nil {
+	failures, err := syncRepositories(ctx, root, repos, options)
+	if err != nil {
 		return err
 	}
 	if err := applyIntegrations(integrationChanges, options.ReportIntegration); err != nil {
@@ -107,39 +129,144 @@ func syncRoot(ctx context.Context, root string, options SyncOptions) (err error)
 	return nil
 }
 
-func syncRepository(ctx context.Context, root string, repo Repository, update bool, seen map[string]bool) SyncResult {
-	dir := filepath.Join(root, filepath.FromSlash(repo.Path))
-	if _, err := os.Lstat(dir); err == nil {
-		if !update {
-			return SyncResult{Status: SyncPresent, Message: "already present"}
+// Reserve physical working trees in catalog order. Workers do not share
+// mutable state or call reporters. Nested paths must be processed serially.
+func syncRepositories(ctx context.Context, root string, repos []Repository, options SyncOptions) (int, error) {
+	jobs := max(1, min(options.Jobs, len(repos)))
+	if jobs > 1 {
+		paths := make(map[string]bool)
+		for _, repo := range repos {
+			paths[filepath.Clean(repo.Path)] = true
 		}
-		physical, err := filepath.EvalSymlinks(dir)
+		for path := range paths {
+			for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
+				if paths[parent] {
+					jobs = 1
+					break
+				}
+			}
+		}
+	}
+	failures := 0
+	seen := make(map[string]bool)
+	for i := 0; i < len(repos); i += jobs {
+		if err := ctx.Err(); err != nil {
+			return failures, err
+		}
+		batch := repos[i:min(i+jobs, len(repos))]
+		results := make([]SyncResult, len(batch))
+		var workers sync.WaitGroup
+		for j, repo := range batch {
+			dir, present, err := repositoryLocation(root, repo)
+			if err != nil {
+				results[j] = SyncResult{Status: SyncFailed, Message: err.Error()}
+				continue
+			}
+			if options.Update && present {
+				if seen[dir] {
+					results[j] = SyncResult{Status: SyncSkipped, Message: "same working tree already processed"}
+					continue
+				}
+				seen[dir] = true
+			}
+			workers.Go(func() { results[j] = syncRepository(ctx, dir, present, repo, options) })
+		}
+		workers.Wait()
+		for j, result := range results {
+			result.Repository = batch[j]
+			if result.Status == SyncFailed {
+				failures++
+			}
+			if options.Report != nil {
+				if err := options.Report(result); err != nil {
+					return failures, err
+				}
+			}
+		}
+	}
+	return failures, ctx.Err()
+}
+
+// A missing entry can be restored. An occupied but invalid path must never be replaced.
+func repositoryLocation(root string, repo Repository) (string, bool, error) {
+	dir := filepath.Join(root, repo.Path)
+	parent := root
+	for _, part := range strings.Split(filepath.Dir(filepath.Clean(repo.Path)), string(filepath.Separator)) {
+		if part == "." {
+			continue
+		}
+		parent = filepath.Join(parent, part)
+		info, err := os.Lstat(parent)
+		if os.IsNotExist(err) {
+			return dir, false, nil
+		}
 		if err != nil {
-			return SyncResult{Status: SyncFailed, Message: fmt.Sprintf("repository path unavailable: %v", err)}
+			return "", false, err
 		}
-		if seen[physical] {
-			return SyncResult{Status: SyncSkipped, Message: "same working tree already processed"}
+		if !info.IsDir() {
+			return "", false, fmt.Errorf("repository parent is not a directory or is a link: %s", parent)
 		}
-		seen[physical] = true
-		result := updateRepository(ctx, physical)
-		return SyncResult{Status: SyncStatus(result.Status), Message: result.Message}
-	} else if !os.IsNotExist(err) {
-		return SyncResult{Status: SyncFailed, Message: err.Error()}
+	}
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return dir, false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	physical, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", true, fmt.Errorf("repository path unavailable: %w", err)
 	}
 	if repo.Type == "symlink" {
-		if _, err := os.Stat(repo.Target); err != nil {
-			return SyncResult{Status: SyncFailed, Message: fmt.Sprintf("link target unavailable (%v): update target in %s", err, localConfigFile)}
+		target, err := filepath.EvalSymlinks(repo.Target)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 || target != physical {
+			return "", true, fmt.Errorf("expected link to %s", repo.Target)
+		}
+	}
+	// Older catalogs can also point to a working tree through an alias
+	// without a declared target. Validate its Git root before use.
+	return physical, true, nil
+}
+
+func syncRepository(ctx context.Context, dir string, present bool, repo Repository, options SyncOptions) SyncResult {
+	if err := ctx.Err(); err != nil {
+		return SyncResult{Status: SyncFailed, Message: err.Error()}
+	}
+	if present {
+		if options.Update {
+			result := updateRepository(ctx, dir, options.DryRun)
+			return SyncResult{Status: SyncStatus(result.Status), Message: result.Message}
+		}
+		if err := checkWorkingTree(ctx, dir); err != nil {
+			return SyncResult{Status: SyncFailed, Message: err.Error()}
+		}
+		return SyncResult{Status: SyncPresent, Message: "already present"}
+	}
+	if repo.Type == "symlink" {
+		target, err := filepath.EvalSymlinks(repo.Target)
+		if err == nil {
+			err = checkWorkingTree(ctx, target)
+		}
+		if err != nil {
+			return SyncResult{Status: SyncFailed, Message: fmt.Sprintf("link target unavailable: %v", err)}
+		}
+		if options.DryRun {
+			return SyncResult{Status: SyncPlanned, Message: "would re-create link to " + repo.Target}
 		}
 		if err := os.MkdirAll(filepath.Dir(dir), 0755); err != nil {
 			return SyncResult{Status: SyncFailed, Message: err.Error()}
 		}
 		if err := os.Symlink(repo.Target, dir); err != nil {
-			return SyncResult{Status: SyncFailed, Message: fmt.Sprintf("create repository link: %v", err)}
+			return SyncResult{Status: SyncFailed, Message: err.Error()}
 		}
 		return SyncResult{Status: SyncLinked, Message: "link re-created to " + repo.Target}
 	}
 	if repo.URL == "" {
-		return SyncResult{Status: SyncSkipped, Message: "no remote URL to clone from: clone it manually or set url in the configuration"}
+		return SyncResult{Status: SyncSkipped, Message: "no remote URL: clone manually or use amw edit --url"}
+	}
+	if options.DryRun {
+		return SyncResult{Status: SyncPlanned, Message: "would clone repository"}
 	}
 	if err := cloneInto(ctx, repo.URL, dir); err != nil {
 		return SyncResult{Status: SyncFailed, Message: err.Error()}
@@ -177,6 +304,9 @@ type CloneOptions struct {
 // Clone clones a workspace repository shared by a team into directory, or
 // into a directory named after the URL, then synchronizes it.
 func Clone(ctx context.Context, start, source, directory string, options CloneOptions) (string, error) {
+	if options.DryRun || options.Jobs < 0 {
+		return "", fmt.Errorf("invalid clone options: preview is available only for sync and jobs must be positive")
+	}
 	if strings.HasPrefix(source, "-") {
 		return "", fmt.Errorf("invalid workspace URL %q", source)
 	}
@@ -204,7 +334,15 @@ func Clone(ctx context.Context, start, source, directory string, options CloneOp
 	if err := cloneInto(ctx, cloneSource, root); err != nil {
 		return "", err
 	}
-	config, err := LoadConfig(root)
+	ws, err := lockWorkspace(root)
+	if err != nil {
+		return root, err
+	}
+	defer ws.close()
+	var config Config
+	if err = requireIdentity(root); err == nil {
+		config, err = LoadConfig(root)
+	}
 	if err != nil {
 		removeErr := os.RemoveAll(root)
 		return "", errors.Join(fmt.Errorf("the cloned repository is not an amr-workspace workspace: %w", err), removeErr)
@@ -229,8 +367,5 @@ func Clone(ctx context.Context, start, source, directory string, options CloneOp
 	if _, err := config.selectedRepositories(options.Tags); err != nil {
 		return root, err
 	}
-	if err := saveWorkspace(root, config); err != nil {
-		return root, err
-	}
-	return root, syncRoot(ctx, root, options.SyncOptions)
+	return root, syncRoot(ctx, root, config, options.SyncOptions)
 }

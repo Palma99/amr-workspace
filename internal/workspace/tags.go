@@ -16,14 +16,13 @@ type TagChange struct {
 // TagRepository updates the tags of the repository identified by name or path
 // and refreshes the index. It returns the repository with its resulting tags.
 func TagRepository(start, reference string, change TagChange) (Repository, error) {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return Repository{}, err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return Repository{}, err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	i, err := resolveRepository(config, reference)
 	if err != nil {
 		return Repository{}, err

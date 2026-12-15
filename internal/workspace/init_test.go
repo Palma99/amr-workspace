@@ -134,7 +134,7 @@ description = "API and business logic"
 enabled = true
 `)
 	writeTestFile(t, filepath.Join(root, customAgentsFile), "Custom instructions.\nFooter.\n")
-	if _, err := Init(context.Background(), root, InitOptions{}); err != nil {
+	if _, err := Init(context.Background(), root, InitOptions{Adopt: true}); err != nil {
 		t.Fatal(err)
 	}
 	config, err := LoadConfig(root)

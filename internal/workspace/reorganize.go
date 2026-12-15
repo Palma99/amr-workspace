@@ -37,15 +37,13 @@ func Reorganize(ctx context.Context, start string, options ReorganizeOptions, re
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return err
 	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
 	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		return err
-	}
-	config, err := LoadConfig(root)
 	if err != nil {
 		return err
 	}

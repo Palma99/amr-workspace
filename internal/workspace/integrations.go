@@ -239,14 +239,13 @@ type IntegrateOptions struct {
 // Integrate updates the enabled integrations in config.toml and synchronizes
 // their files. With no changes it re-creates the files of enabled integrations.
 func Integrate(ctx context.Context, start string, options IntegrateOptions, report func(IntegrationResult) error) error {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	enable, disable := normalizeIntegrations(options.Enable), normalizeIntegrations(options.Disable)
 	for _, name := range append(slices.Clone(enable), disable...) {
 		if _, ok := findIntegration(name); !ok {

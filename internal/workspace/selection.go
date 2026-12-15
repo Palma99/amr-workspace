@@ -15,7 +15,7 @@ func normalizeExclusions(paths []string) []string {
 }
 
 func (config Config) locallyExcluded(repo Repository) bool {
-	return slices.Contains(config.LocalExcludedRepositories, path.Clean(repo.Path))
+	return (repo.Local && isExcluded(repo.Path, config.ExcludedRepositories)) || slices.Contains(config.LocalExcludedRepositories, path.Clean(repo.Path))
 }
 
 // activeRepositories never changes the catalog used by shared configuration writers.
@@ -56,14 +56,13 @@ func (config *Config) excludeLocally(references []string) error {
 // ExcludeLocalRepository disables one exact path in this copy only, even before
 // it is registered or exists. Init skips that directory; files are never removed.
 func ExcludeLocalRepository(start, reference string, remove bool) (string, error) {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return "", err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return "", err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	// Resolve registered names and paths first, preserving ambiguity errors.
 	// Everything else is treated as a literal workspace-relative path.
 	for _, repo := range config.Repositories {

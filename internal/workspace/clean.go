@@ -36,12 +36,20 @@ func Clean(ctx context.Context, start string, options CleanOptions, report func(
 	if err != nil {
 		return err
 	}
+	ws, err := lockWorkspace(root)
+	if err != nil {
+		return err
+	}
+	defer ws.close()
 	configState, err := readState(filepath.Join(root, "config.toml"))
 	if err != nil {
 		return err
 	}
 	if !configState.exists {
 		return fmt.Errorf("AMR configuration not found in the current directory; run clean from the workspace root")
+	}
+	if err := requireIdentity(root); err != nil {
+		return err
 	}
 	config, err := LoadConfig(root)
 	if err != nil {

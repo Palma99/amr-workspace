@@ -20,6 +20,7 @@ func newInitCommand() *cobra.Command {
 		Use:   "init [directory]",
 		Short: "Initialize an existing directory and register its Git repositories",
 		Long: "Initialize an existing directory without moving repositories.\n" +
+			"Always overwrite AGENTS.md. Keep team instructions in agents.custom.md.\n" +
 			"Scan immediate subdirectories and repositories/ by default. Use --recursive to scan deeper.\n" +
 			"Run again to discover new repositories and refresh the index from config.toml.\n" + integrationHelp(),
 		Args: cobra.MaximumNArgs(1),
@@ -52,6 +53,7 @@ func newInitCommand() *cobra.Command {
 			return err
 		},
 	}
+	command.Flags().BoolVar(&options.Adopt, "adopt", false, "Explicitly adopt a legacy AMW config.toml without an identifier")
 	command.Flags().BoolVar(&options.Recursive, "recursive", false, "Search nested directories, stopping at each Git repository")
 	command.Flags().StringArrayVar(&options.Exclude, "exclude", nil, "Persistently exclude a workspace-relative repository path (repeatable)")
 	command.Flags().StringVar(&options.Name, "name", "", "Workspace name (defaults to the directory name)")

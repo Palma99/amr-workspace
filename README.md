@@ -80,6 +80,9 @@ cd /path/to/projects
 amw init --recursive --with-descriptions
 ```
 
+**`init` replaces the entire `AGENTS.md`, including on the first run.** Put
+instructions you want to keep in `agents.custom.md` before initializing.
+
 Repositories stay at their current paths. Omit `--with-descriptions` to skip the
 questions. Existing symbolic links are ignored; use `amw add --link` to register
 a local working copy.
@@ -107,6 +110,14 @@ Run these from the workspace or one of its subdirectories:
 
 | Task | Command |
 | --- | --- |
+| Check for missing projects, broken links and stale metadata | `amw doctor` |
+| Show local branches and changes | `amw status` |
+| Export the active catalog for an agent | `amw list --json` |
+| Preview a sync and eligible pulls offline | `amw sync --dry-run --update` |
+| Sync up to four independent repositories at once | `amw sync --jobs 4` |
+| Change a description | `amw edit api --description "HTTP API"` |
+| Unregister a project and keep its files | `amw remove api` |
+| Unregister a document and keep its contents | `amw docs remove overview.md` |
 | Clone missing repositories and refresh generated files | `amw sync` |
 | Pull repository updates using fast-forward only | `amw update` |
 | Sync missing repositories and update existing ones | `amw sync --update` |
@@ -122,7 +133,8 @@ git pull
 amw sync
 ```
 
-Commit project changes inside each project repository. Commit shared workspace
+AMW manages both TOML files. Use the CLI to change registrations, descriptions,
+tags and exclusions. Commit project changes inside each project repository. Commit shared workspace
 configuration, instructions, skills, and documentation in the workspace repository.
 
 ## Choose repositories for your local copy

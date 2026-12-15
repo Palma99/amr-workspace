@@ -144,10 +144,11 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 // pendingFile is a workspace file to replace, to remove, or to leave alone
 // when data is nil and remove is false.
 type pendingFile struct {
-	path   string
-	old    fileState
-	data   []byte
-	remove bool
+	path         string
+	old          fileState
+	data         []byte
+	remove       bool
+	createParent bool
 }
 
 type workspaceWrite struct {
@@ -221,7 +222,12 @@ func (write *workspaceWrite) save() error {
 		if file.remove {
 			err = os.Remove(file.path)
 		} else {
-			err = atomicWrite(file.path, file.data, file.old.mode)
+			if file.createParent {
+				err = os.MkdirAll(filepath.Dir(file.path), 0755)
+			}
+			if err == nil {
+				err = atomicWrite(file.path, file.data, file.old.mode)
+			}
 		}
 		if err != nil {
 			var rollbackErrs []error

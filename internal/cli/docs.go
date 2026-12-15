@@ -12,7 +12,17 @@ import (
 
 func newDocsCommand() *cobra.Command {
 	command := &cobra.Command{Use: "docs", Aliases: []string{"doc"}, Short: "Manage the workspace documentation index"}
-	command.AddCommand(newDocsAddCommand())
+	command.AddCommand(newDocsAddCommand(), &cobra.Command{
+		Use: "remove <path>", Short: "Unregister documentation without deleting the file", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path, err := workspace.RemoveDocumentation(".", args[0])
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Unregistered document (file kept):", path)
+			return err
+		},
+	})
 	return command
 }
 

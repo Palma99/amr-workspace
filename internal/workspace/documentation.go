@@ -63,10 +63,12 @@ func AddDocumentation(ctx context.Context, start, reference, description string)
 	if err = ctx.Err(); err != nil {
 		return Document{}, err
 	}
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return Document{}, err
 	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
 	relative, err := documentationPath(reference)
 	if err != nil {
 		return Document{}, err
@@ -75,10 +77,7 @@ func AddDocumentation(ctx context.Context, start, reference, description string)
 	if description == "" {
 		return Document{}, fmt.Errorf("documentation description is required")
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return Document{}, err
-	}
+
 	document = Document{Path: relative, Description: description}
 	updated := false
 	for i, doc := range config.Documentation {

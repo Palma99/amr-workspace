@@ -32,21 +32,20 @@ func addExclusion(config *Config, excluded string) {
 	slices.Sort(config.ExcludedRepositories)
 	config.ExcludedRepositories = slices.Compact(config.ExcludedRepositories)
 	config.Repositories = slices.DeleteFunc(config.Repositories, func(repo Repository) bool {
-		return isExcluded(repo.Path, config.ExcludedRepositories)
+		return isExcluded(repo.Path, []string{excluded})
 	})
 }
 
 // ExcludeRepository unregisters a repository and persists its exclusion without
 // changing its files. Removing an exclusion lets a later init discover it again.
 func ExcludeRepository(start, reference string, remove bool) (string, error) {
-	root, err := Find(start)
+	ws, err := openWorkspace(start)
 	if err != nil {
 		return "", err
 	}
-	config, err := LoadConfig(root)
-	if err != nil {
-		return "", err
-	}
+	defer ws.close()
+	root, config := ws.Root, ws.Config
+
 	// Registered names use the same ambiguity checks as tag/update selection.
 	if !remove {
 		for _, repo := range config.Repositories {

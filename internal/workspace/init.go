@@ -13,6 +13,7 @@ import (
 )
 
 type InitOptions struct {
+	Adopt     bool
 	Name      string
 	Recursive bool
 	Exclude   []string
@@ -36,15 +37,32 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if !info.IsDir() {
 		return "", fmt.Errorf("workspace path is not a directory: %s", root)
 	}
+	ws, err := lockWorkspace(root)
+	if err != nil {
+		return "", err
+	}
+	defer ws.close()
 	config := Config{Version: configVersion, Name: filepath.Base(root)}
 	if _, err := os.Lstat(filepath.Join(root, "config.toml")); err == nil {
+		if !options.Adopt {
+			if err := requireIdentity(root); err != nil {
+				return "", err
+			}
+		}
 		config, err = LoadConfig(root)
 		if err != nil {
 			return "", err
 		}
 	} else if !os.IsNotExist(err) {
 		return "", err
+	} else {
+		if _, err := os.Lstat(filepath.Join(root, localConfigFile)); err == nil {
+			return "", fmt.Errorf("found %s without config.toml: restore the shared configuration first", localConfigFile)
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
 	}
+	config.Managed = true
 	if options.Name != "" {
 		config.Name = options.Name
 	}

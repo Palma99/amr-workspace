@@ -3,7 +3,6 @@ package workspace
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -11,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
 )
 
@@ -21,6 +21,7 @@ const configVersion = 1
 const localConfigFile = "config.local.toml"
 
 type Config struct {
+	Managed              bool         `mapstructure:"amw"`
 	Documentation        []Document   `mapstructure:"documentation"`
 	Version              int          `mapstructure:"version"`
 	Name                 string       `mapstructure:"name"`
@@ -44,15 +45,46 @@ type Repository struct {
 	Local bool `mapstructure:"-"`
 }
 
+// Root settings are merged on write. Array entries are rebuilt, so refuse
+// unsupported fields there before an older writer can silently discard them.
+func decodeSettings(v *viper.Viper, dest any) error {
+	var metadata mapstructure.Metadata
+	if err := v.Unmarshal(dest, func(c *mapstructure.DecoderConfig) { c.Metadata = &metadata }); err != nil {
+		return err
+	}
+	for _, key := range metadata.Unused {
+		if strings.HasPrefix(key, "repositories[") || strings.HasPrefix(key, "documentation[") {
+			return fmt.Errorf("unsupported field %q: upgrade amw before changing this workspace", key)
+		}
+	}
+	return nil
+}
+
 // LoadConfig reads only the workspace's configuration, without global Viper state.
 func LoadConfig(root string) (Config, error) {
+	config, err := readCatalog(root)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := config.validate(); err != nil {
+		return Config{}, err
+	}
+	return config, nil
+}
+
+// readCatalog decodes the files before checking cross-file constraints.
+// remove --local can resolve a path collision before validating the merged catalog.
+func readCatalog(root string) (Config, error) {
 	v := viper.New()
 	v.SetConfigFile(filepath.Join(root, "config.toml"))
 	if err := v.ReadInConfig(); err != nil {
 		return Config{}, fmt.Errorf("read workspace config: %w", err)
 	}
+	if v.IsSet("amw") && v.Get("amw") != true {
+		return Config{}, fmt.Errorf("invalid AMW identifier")
+	}
 	var config Config
-	if err := v.Unmarshal(&config); err != nil {
+	if err := decodeSettings(v, &config); err != nil {
 		return Config{}, fmt.Errorf("decode workspace config: %w", err)
 	}
 	for i := range config.Repositories {
@@ -77,30 +109,27 @@ func LoadConfig(root string) (Config, error) {
 		config.Documentation[i].Description = strings.TrimSpace(config.Documentation[i].Description)
 	}
 	config.Integrations = normalizeIntegrations(config.Integrations)
-	if err := config.validate(); err != nil {
-		return Config{}, err
-	}
 	return config, nil
 }
 
 func loadLocalRepositories(root string) ([]Repository, []string, error) {
 	path := filepath.Join(root, localConfigFile)
-	if _, err := os.Lstat(path); os.IsNotExist(err) {
-		return nil, nil, nil
-	} else if err != nil {
+	state, err := readState(path)
+	if err != nil || !state.exists {
 		return nil, nil, err
 	}
-	v := viper.New()
-	v.SetConfigFile(path)
-	v.SetConfigType("toml")
-	if err := v.ReadInConfig(); err != nil {
+	v, err := readPrevious(state.data)
+	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", localConfigFile, err)
+	}
+	if v.IsSet("version") && v.GetInt("version") != configVersion {
+		return nil, nil, fmt.Errorf("unsupported %s version: upgrade amw", localConfigFile)
 	}
 	var local struct {
 		Repositories         []Repository `mapstructure:"repositories"`
 		ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
 	}
-	if err := v.Unmarshal(&local); err != nil {
+	if err := decodeSettings(v, &local); err != nil {
 		return nil, nil, fmt.Errorf("decode %s: %w", localConfigFile, err)
 	}
 	for i := range local.Repositories {
@@ -146,10 +175,16 @@ func (config Config) validate() error {
 			return fmt.Errorf("invalid repository entry: name and workspace-relative path are required")
 		}
 		key := path.Clean(repo.Path)
-		if isExcluded(repo.Path, config.ExcludedRepositories) {
+		if strings.EqualFold(strings.SplitN(key, "/", 2)[0], ".git") {
+			return fmt.Errorf("repository path %q uses a reserved Git directory", repo.Path)
+		}
+		if !repo.Local && isExcluded(repo.Path, config.ExcludedRepositories) {
 			return fmt.Errorf("repository path %q is excluded: use exclude --remove first", repo.Path)
 		}
-		if seen[key] {
+		if local, ok := seen[key]; ok {
+			if local != repo.Local {
+				return fmt.Errorf("duplicate repository path %q in shared and local catalogs: inspect the checkout before using amw remove --local %q to keep the shared registration", repo.Path, repo.Path)
+			}
 			return fmt.Errorf("duplicate repository path %q", repo.Path)
 		}
 		if repo.Type != "" && repo.Type != "symlink" {
@@ -166,7 +201,7 @@ func (config Config) validate() error {
 				return fmt.Errorf("repository %q: %w", repo.Name, err)
 			}
 		}
-		seen[key] = true
+		seen[key] = repo.Local
 	}
 	documents := make(map[string]bool)
 	for _, doc := range config.Documentation {
@@ -231,6 +266,9 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 	v, err := readPrevious(previous)
 	if err != nil {
 		return nil, err
+	}
+	if config.Managed || len(previous) == 0 {
+		v.Set("amw", true)
 	}
 	v.Set("version", config.Version)
 	v.Set("name", config.Name)

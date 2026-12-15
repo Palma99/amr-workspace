@@ -73,7 +73,9 @@ The scan covers working copies with `.git`, not bare repositories.
 
 The workspace name defaults to the directory name; use `--name` to choose another.
 Only missing support directories, `.agents/` and `docs/`, are created.
-Conflicts with existing files or unrecognized configurations produce an error.
+**`init` always replaces `AGENTS.md`**, including an existing handwritten file.
+Keep persistent instructions in `agents.custom.md`. A conflicting directory or
+symbolic link in place of a managed file stops initialization.
 
 Both `create` and `init` add an operational `README.md` at the workspace root
 when it is missing. It covers everyday commands, repository discovery, descriptions,
@@ -94,7 +96,40 @@ and does not prompt for input.
 If input ends before all prompts are answered, or the command is interrupted
 while entering descriptions, the configuration and index are left unchanged.
 
+## Inspect a workspace
+
+```sh
+amw list --tag backend --json
+amw status --all
+amw status --json
+amw doctor
+```
+
+`list` shows catalog entries without querying the individual repositories.
+`status` also checks Git locally, including untracked files and submodule changes.
+Both commands accept `--tag`, `--json` and `--all`. By default they show the
+active selection. `--all` includes disabled registrations without inspecting
+their working trees. JSON output is an array in catalog order, empty as `[]`.
+Entries have `name`, `path`, `description`, `tags`, `local` and `excluded`.
+Status adds `state` (clean, dirty, missing, invalid or excluded), plus `branch`
+and a diagnostic `detail` when available. No remote access is needed.
+
+`doctor` checks the configuration, active working trees and links, registered
+documents, integrations and generated files. It exits with an error on issues
+and leaves the workspace untouched. A dirty working tree alone is normal.
+
 ## Configuration and index
+
+AMW manages both TOML files. Use commands to make changes. New workspaces
+carry `amw = true`. Older workspaces with the AMW block in `.gitignore` still
+work and receive the identifier on the next `init`. For an older workspace
+missing both identifiers, verify its contents and use `amw init --adopt` once
+at its root. If necessary, clone it with Git first. A generic `config.toml` in
+a child project does not shadow a parent workspace. `clean` requires a
+recognized workspace in the current directory.
+
+Unknown repository or document fields stop the command before any rewrite.
+Upgrade the CLI if a teammate has introduced a newer configuration format.
 
 `config.toml` contains the workspace name, configuration format version, and list
 of repositories with paths relative to the workspace root.
@@ -103,6 +138,7 @@ invalid names, and unsupported versions stop the command.
 Example:
 
 ```toml
+amw = true
 version = 1
 name = "my-workspace"
 
@@ -117,14 +153,26 @@ description = "API and business logic"
 HTTP(S) credentials, passwords in SSH URLs, query parameters, and fragments are
 removed from URLs saved in the workspace configuration.
 Descriptions for discovered projects can be entered with `init --with-descriptions`
-or edited in `config.toml`; the index displays `Description not set.` until they
-are provided.
+or changed with `amw edit backend --description "Public API"`. An empty description
+uses the placeholder `Description not set.`.
 
-Run `init` again to discover new repositories and refresh the index after editing
-descriptions. Existing entries, descriptions, and explicitly configured URLs are
-preserved; repositories no longer found by the scan are not removed automatically.
-To remove them from the index, delete their configuration entries.
-A TOML file is rewritten only when its values change; when that happens, comments
+```sh
+amw edit backend --url git@example.com:team/backend.git
+amw remove backend
+```
+
+`edit --url` sets a shareable clone URL without changing an existing checkout's
+Git remote or the registration's local/shared scope. Links take their URL from
+the source repository. `remove` forgets the registration and keeps files and
+links in place. It adds no exclusion. A later `init` can rediscover directories.
+For a preserved link, repeat `amw add --link /path/to/project` with the same target.
+Removing a registration outside `repositories/` can make that path visible to Git.
+Review `git status` before staging workspace changes.
+
+Run `init` again to discover new repositories. It preserves entries, descriptions
+and explicitly configured URLs, even when a repository disappears from disk.
+Use `amw remove <repository>` to unregister them.
+AMW rewrites a TOML file only when values change. Comments
 and formatting may change.
 
 `add` clones a repository into `repositories/<name>`, creating the parent directory
@@ -150,7 +198,8 @@ Editing files through the link changes the original project.
 
 `init` preserves links registered in the configuration, even when their targets
 are no longer available, without following other links during the scan. If you
-move the original project, update the link and its `target`.
+move the original project, unregister the old link with `amw remove`, move the
+obsolete symlink out of the way, then use `amw add --link` with the new path.
 Run AMR commands from the workspace directory: inside a link, your environment
 may resolve the current directory to the original external path.
 
@@ -187,8 +236,8 @@ description = "Service boundaries and API contracts"
 files when at least one registered document exists locally. Document contents are
 not embedded. Unregistered files are not listed, and missing files are omitted
 without deleting their registrations. Restoring a file and running `sync` brings
-its entry back. Edit descriptions in `config.toml` or repeat `docs add`; to remove a
-registration, delete its `[[documentation]]` entry and run `sync`.
+its entry back. Repeat `docs add` to update a description. Use
+`amw docs remove architecture/services.md` to unregister a file while preserving it.
 Commit the document files and `config.toml` so teammates receive the same catalog.
 `clean` preserves document files while removing their metadata with `config.toml`.
 
@@ -215,8 +264,8 @@ intact, and the workspace's Git repository also ignores excluded paths.
 Paths are literal: globs, absolute paths, and paths outside the workspace are not
 allowed. Repeating an exclusion does not add duplicates. `--remove` removes only
 the rule for that path; rules for parent directories remain active.
-Run `init` afterward to register the project again. For symbolic links, restore
-their entries in `config.local.toml` instead.
+Run `init` afterward to register the project again. For symbolic links, repeat
+`amw add --link` with the original target.
 
 ## Reorganize existing repositories
 
@@ -326,7 +375,10 @@ in the optional, versioned `agents.custom.md`: its Markdown is incorporated verb
 into the generated document, without template expansion. Do not edit `AGENTS.md`
 directly. Run `sync` after changing team instructions or pulling workspace changes.
 
-Use this initial version with one command at a time per workspace.
+AMW locks the workspace during changes and inspections that require a consistent
+snapshot. A competing command can report `workspace busy`. Retry after it finishes.
+Locks are released on process exit. Other programs, including Git, do not take these
+locks, so finish workspace pulls before starting a command.
 The `.agents/` and `docs/` directories start empty. Share skills by committing
 `.agents/skills/<name>/SKILL.md` and any supporting resources to the workspace
 repository. Git distributes skill changes to the team. Agent-specific directories
@@ -436,6 +488,23 @@ recreates missing local links, and updates the index, `.gitignore`, and integrat
 files. `--update` also updates existing repositories, like `update`; `--tag` limits
 the selection. Shared repositories without a URL are reported as `skipped`.
 
+### Preview and parallel synchronization
+
+```sh
+amw sync --dry-run --update
+amw sync --jobs 4
+```
+
+`--dry-run` previews missing directories, metadata changes, integrations, clones,
+links and eligible pulls without writing files or contacting remotes. It cannot
+predict remote changes. A broken link, incorrect target or occupied path that
+is not a Git working tree produces a failure and is preserved. An unavailable
+repository without a clone URL is skipped.
+
+`sync` and `clone` accept `--jobs N` for batches of up to N independent repositories.
+The default is 1. Results stay in catalog order. Nested repository paths are
+processed sequentially.
+
 ### Personal repository selection
 
 In a terminal, `clone` asks whether to include every repository. Choose no to see
@@ -489,7 +558,15 @@ to include all, or use `exclude --local` before syncing to set your preferences.
 A normal `git clone` does not include `AGENTS.md`. Run `amw sync` before
 starting an agent; it generates instructions from the current configuration and
 `agents.custom.md`. Instructions are refreshed after downloads, including partial
-failures. Only one AMR command should run at a time in each workspace.
+failures.
+
+A shared exclusion pulled from a teammate suspends a matching personal registration.
+Its metadata is preserved and the registration becomes active again when the rule
+is lifted. Use `amw doctor` to identify these cases. If shared and personal entries
+claim the same path, first verify the checkout belongs to the intended project.
+Use `amw remove --local <path>...` to discard only the personal registrations.
+Pass all conflicting paths in one command to validate the result together. Move any
+unrelated checkout aside before syncing the shared repository.
 
 ### Shared and local repositories
 
@@ -514,6 +591,9 @@ of every shared repository, plus `config.local.toml` and the generated `AGENTS.m
 Local repositories outside `repositories/` are excluded in `.git/info/exclude`,
 which applies only to the current clone. This keeps `.gitignore` identical for
 everyone, so adding a personal project does not leave changes to commit.
+Linked Git worktrees share Git's exclude file. AMW maintains separate blocks so
+cleaning one checkout preserves the others. Git applies their combined patterns
+to all worktrees of that clone.
 
 If teammates use different protocols, such as HTTPS instead of SSH, use Git URL
 rewriting rather than changing the shared configuration:
