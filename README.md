@@ -84,8 +84,36 @@ amw init --recursive --with-descriptions
 instructions you want to keep in `agents.custom.md` before initializing.
 
 Repositories stay at their current paths. Omit `--with-descriptions` to skip the
-questions. Existing symbolic links are ignored; use `amw add --link` to register
-a local working copy.
+questions. By default AMW skips symbolic links during discovery.
+
+### Use a folder of links to existing repositories
+
+For a domain folder such as `fsbo/` with links like
+`backend -> ../workspaces/fsbo-backend`, run the following from that folder.
+
+```sh
+amw init --include-links --with-descriptions
+amw list
+amw doctor
+```
+
+AMW keeps the original links and their names. A shareable Git origin goes in
+the team catalog. The absolute target stays in `config.local.toml`. A teammate
+running `amw clone` gets a normal checkout at the same relative path. Links
+without a shareable origin stay personal.
+
+To use your own checkout for a project already registered by the team, clone
+the workspace with Git and bind the project before the first sync.
+
+```sh
+amw bind backend ~/workspaces/fsbo-backend
+amw sync
+```
+
+`amw unbind backend` forgets the binding and keeps the link and target. Edits
+and Git operations through links affect the original working tree.
+See [Local bindings](docs/cli-reference.md#local-bindings) before sharing a folder
+that already contains links.
 
 ### Create a new workspace
 

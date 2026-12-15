@@ -61,8 +61,8 @@ func EditRepository(start, reference string, description, remote *string) (Repos
 		if err != nil {
 			return Repository{}, err
 		}
-		if repo.Type == "symlink" || !isPortableRemote(url) {
-			return Repository{}, fmt.Errorf("use a shareable remote URL for a non-link repository")
+		if (repo.Local && repo.Type == "symlink") || !isPortableRemote(url) {
+			return Repository{}, fmt.Errorf("use a shareable URL for a shared repository or a local clone")
 		}
 		repo.URL = url
 	}

@@ -20,6 +20,21 @@ const configVersion = 1
 // It is excluded from version control.
 const localConfigFile = "config.local.toml"
 
+// Only the machine with bindings needs a newer local reader. Other clones
+// still see a normal v1 shared catalog with ordinary Git URLs.
+const bindingVersion = 2
+
+type binding struct {
+	Repository string `mapstructure:"repository"` // exact workspace-relative catalog path
+	Target     string `mapstructure:"target"`
+}
+
+type localConfig struct {
+	Repositories         []Repository `mapstructure:"repositories"`
+	ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
+	Bindings             []binding    `mapstructure:"bindings"`
+}
+
 type Config struct {
 	Managed              bool         `mapstructure:"amw"`
 	Documentation        []Document   `mapstructure:"documentation"`
@@ -53,7 +68,7 @@ func decodeSettings(v *viper.Viper, dest any) error {
 		return err
 	}
 	for _, key := range metadata.Unused {
-		if strings.HasPrefix(key, "repositories[") || strings.HasPrefix(key, "documentation[") {
+		if strings.HasPrefix(key, "repositories[") || strings.HasPrefix(key, "documentation[") || strings.HasPrefix(key, "bindings[") {
 			return fmt.Errorf("unsupported field %q: upgrade amw before changing this workspace", key)
 		}
 	}
@@ -83,6 +98,9 @@ func readCatalog(root string) (Config, error) {
 	if v.IsSet("amw") && v.Get("amw") != true {
 		return Config{}, fmt.Errorf("invalid AMW identifier")
 	}
+	if v.IsSet("bindings") {
+		return Config{}, fmt.Errorf("bindings belong in %s only", localConfigFile)
+	}
 	var config Config
 	if err := decodeSettings(v, &config); err != nil {
 		return Config{}, fmt.Errorf("decode workspace config: %w", err)
@@ -91,12 +109,13 @@ func readCatalog(root string) (Config, error) {
 		// Older workspaces stored links in config.toml; they move on the next save.
 		config.Repositories[i].Local = config.Repositories[i].Type == "symlink"
 	}
-	local, excluded, err := loadLocalRepositories(root)
+	local, err := loadLocalConfig(root)
 	if err != nil {
 		return Config{}, err
 	}
-	config.Repositories = append(config.Repositories, local...)
-	config.LocalExcludedRepositories = excluded
+	if err := config.applyLocal(local); err != nil {
+		return Config{}, err
+	}
 	for i := range config.Repositories {
 		config.Repositories[i].Tags = NormalizeTags(config.Repositories[i].Tags)
 	}
@@ -112,30 +131,55 @@ func readCatalog(root string) (Config, error) {
 	return config, nil
 }
 
-func loadLocalRepositories(root string) ([]Repository, []string, error) {
-	path := filepath.Join(root, localConfigFile)
-	state, err := readState(path)
+func loadLocalConfig(root string) (localConfig, error) {
+	var local localConfig
+	state, err := readState(filepath.Join(root, localConfigFile))
 	if err != nil || !state.exists {
-		return nil, nil, err
+		return local, err
 	}
 	v, err := readPrevious(state.data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read %s: %w", localConfigFile, err)
+		return local, fmt.Errorf("read %s: %w", localConfigFile, err)
 	}
-	if v.IsSet("version") && v.GetInt("version") != configVersion {
-		return nil, nil, fmt.Errorf("unsupported %s version: upgrade amw", localConfigFile)
-	}
-	var local struct {
-		Repositories         []Repository `mapstructure:"repositories"`
-		ExcludedRepositories []string     `mapstructure:"excluded_repositories"`
+	if v.IsSet("version") && v.GetInt("version") != configVersion && v.GetInt("version") != bindingVersion {
+		return local, fmt.Errorf("unsupported %s version: upgrade amw", localConfigFile)
 	}
 	if err := decodeSettings(v, &local); err != nil {
-		return nil, nil, fmt.Errorf("decode %s: %w", localConfigFile, err)
+		return local, fmt.Errorf("decode %s: %w", localConfigFile, err)
+	}
+	return local, nil
+}
+
+// Overlay the local checkout on its shared entry. The effective repository
+// behaves like a link, but its catalog metadata continues to belong to the team.
+func (config *Config) applyLocal(local localConfig) error {
+	shared := make(map[string]*Repository)
+	for i := range config.Repositories {
+		repo := &config.Repositories[i]
+		if !repo.Local {
+			shared[path.Clean(repo.Path)] = repo
+		}
+	}
+	seen := make(map[string]bool)
+	for _, b := range local.Bindings {
+		if !filepath.IsLocal(b.Repository) || path.Clean(b.Repository) != b.Repository || b.Repository == "." || !filepath.IsAbs(b.Target) {
+			return fmt.Errorf("invalid binding in %s: expected a repository path and an absolute target", localConfigFile)
+		}
+		if seen[b.Repository] {
+			return fmt.Errorf("duplicate binding for %q in %s", b.Repository, localConfigFile)
+		}
+		seen[b.Repository] = true
+		// Team removals must not bring a stale checkout back into the catalog.
+		if repo := shared[b.Repository]; repo != nil {
+			repo.Type, repo.Target = "symlink", b.Target
+		}
 	}
 	for i := range local.Repositories {
 		local.Repositories[i].Local = true
 	}
-	return local.Repositories, normalizeExclusions(local.ExcludedRepositories), nil
+	config.Repositories = append(config.Repositories, local.Repositories...)
+	config.LocalExcludedRepositories = normalizeExclusions(local.ExcludedRepositories)
+	return nil
 }
 
 // isPortableRemote reports whether other machines can clone the URL: a network
@@ -291,7 +335,13 @@ func encodeConfig(config Config, previous []byte) ([]byte, error) {
 // neither needed nor present.
 func encodeLocalConfig(config Config, previous fileState) ([]byte, error) {
 	repos := encodeRepositories(config.Repositories, true)
-	if len(repos) == 0 && len(config.LocalExcludedRepositories) == 0 && !previous.exists {
+	var bindings []map[string]any
+	for _, repo := range config.Repositories {
+		if !repo.Local && repo.Type == "symlink" {
+			bindings = append(bindings, map[string]any{"repository": path.Clean(repo.Path), "target": repo.Target})
+		}
+	}
+	if len(bindings) == 0 && len(repos) == 0 && len(config.LocalExcludedRepositories) == 0 && !previous.exists {
 		return nil, nil
 	}
 	v, err := readPrevious(previous.data)
@@ -301,6 +351,12 @@ func encodeLocalConfig(config Config, previous fileState) ([]byte, error) {
 	if len(config.LocalExcludedRepositories) > 0 || v.IsSet("excluded_repositories") {
 		v.Set("excluded_repositories", append([]string{}, config.LocalExcludedRepositories...))
 	}
+	if len(bindings) > 0 {
+		v.Set("version", bindingVersion)
+	} else if v.GetInt("version") == bindingVersion {
+		v.Set("version", configVersion)
+	}
+	v = setEntries(v, "bindings", bindings)
 	return writeViper(setEntries(v, "repositories", repos))
 }
 
@@ -351,7 +407,7 @@ func encodeRepositories(all []Repository, local bool) []map[string]any {
 		if repo.URL != "" {
 			entry["url"] = repo.URL
 		}
-		if repo.Type != "" {
+		if local && repo.Type != "" {
 			entry["type"] = repo.Type
 			entry["target"] = repo.Target
 		}

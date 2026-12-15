@@ -31,6 +31,10 @@ func newInitCommand() *cobra.Command {
 			}
 			initOptions := options
 			initOptions.ReportIntegration = integrationReporter(cmd)
+			initOptions.ReportSkippedLink = func(path, reason string) error {
+				_, err := fmt.Fprintf(cmd.ErrOrStderr(), "Skipped link %s: %s\n", path, reason)
+				return err
+			}
 			if withDescriptions {
 				reader := bufio.NewReader(cmd.InOrStdin())
 				initOptions.Describe = func(repo workspace.Repository) (string, error) {
@@ -54,6 +58,7 @@ func newInitCommand() *cobra.Command {
 		},
 	}
 	command.Flags().BoolVar(&options.Adopt, "adopt", false, "Explicitly adopt a legacy AMW config.toml without an identifier")
+	command.Flags().BoolVar(&options.IncludeLinks, "include-links", false, "Register existing Git symlinks in place, sharing portable origins and keeping targets local")
 	command.Flags().BoolVar(&options.Recursive, "recursive", false, "Search nested directories, stopping at each Git repository")
 	command.Flags().StringArrayVar(&options.Exclude, "exclude", nil, "Persistently exclude a workspace-relative repository path (repeatable)")
 	command.Flags().StringVar(&options.Name, "name", "", "Workspace name (defaults to the directory name)")

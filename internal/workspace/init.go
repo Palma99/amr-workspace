@@ -13,11 +13,14 @@ import (
 )
 
 type InitOptions struct {
-	Adopt     bool
-	Name      string
-	Recursive bool
-	Exclude   []string
-	Describe  func(Repository) (string, error)
+	Adopt        bool
+	IncludeLinks bool
+	// ReportSkippedLink receives a workspace-relative path and diagnostic.
+	ReportSkippedLink func(string, string) error
+	Name              string
+	Recursive         bool
+	Exclude           []string
+	Describe          func(Repository) (string, error)
 	// Integrations are enabled in addition to those already configured.
 	Integrations []string
 	// ReportIntegration receives the result for each enabled integration file.
@@ -77,7 +80,7 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 	if err := config.validate(); err != nil {
 		return "", fmt.Errorf("%w (use --name to choose a valid workspace name)", err)
 	}
-	discovered, err := discover(ctx, root, options.Recursive, config.ExcludedRepositories, config.LocalExcludedRepositories)
+	discovered, err := discover(ctx, root, config, options)
 	if err != nil {
 		return "", err
 	}
@@ -93,8 +96,13 @@ func Init(ctx context.Context, directory string, options InitOptions) (string, e
 			return "", err
 		}
 		if i, ok := known[repo.Path]; ok {
-			if config.Repositories[i].URL == "" {
-				config.Repositories[i].URL = repo.URL
+			current := &config.Repositories[i]
+			// Preserve catalog names, private registrations, tags and edited URLs.
+			if current.URL == "" && (current.Local || isPortableRemote(repo.URL)) {
+				current.URL = repo.URL
+			}
+			if repo.Type == "symlink" {
+				current.Type, current.Target = repo.Type, repo.Target
 			}
 		} else {
 			known[repo.Path] = len(config.Repositories)
@@ -174,7 +182,8 @@ func ensureDirectory(dir string) (bool, error) {
 	return false, nil
 }
 
-func discover(ctx context.Context, root string, recursive bool, excluded, localExcluded []string) ([]Repository, error) {
+func discover(ctx context.Context, root string, config Config, options InitOptions) ([]Repository, error) {
+	var links []string
 	var result []Repository
 	var visit func(string) error
 	visit = func(dir string) error {
@@ -186,7 +195,8 @@ func discover(ctx context.Context, root string, recursive bool, excluded, localE
 			return err
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" || entry.Name() == "vendor" {
+			isLink := options.IncludeLinks && entry.Type()&os.ModeSymlink != 0
+			if (!entry.IsDir() && !isLink) || strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" || entry.Name() == "vendor" {
 				continue
 			}
 			candidate := filepath.Join(dir, entry.Name())
@@ -194,8 +204,12 @@ func discover(ctx context.Context, root string, recursive bool, excluded, localE
 			if err != nil {
 				return err
 			}
-			if isExcluded(filepath.ToSlash(relative), excluded) || slices.Contains(localExcluded, filepath.ToSlash(relative)) {
+			if isExcluded(filepath.ToSlash(relative), config.ExcludedRepositories) || slices.Contains(config.LocalExcludedRepositories, filepath.ToSlash(relative)) {
 				continue
+			}
+			if isLink {
+				links = append(links, filepath.ToSlash(relative))
+				continue // A link is always a leaf, including in recursive scans.
 			}
 			repo, found, err := inspectRepository(ctx, root, candidate)
 			if err != nil {
@@ -205,7 +219,7 @@ func discover(ctx context.Context, root string, recursive bool, excluded, localE
 				result = append(result, repo)
 				continue // Do not descend into repositories, including their submodules.
 			}
-			if recursive || candidate == filepath.Join(root, "repositories") {
+			if options.Recursive || candidate == filepath.Join(root, "repositories") {
 				if err := visit(candidate); err != nil {
 					return err
 				}
@@ -213,6 +227,11 @@ func discover(ctx context.Context, root string, recursive bool, excluded, localE
 		}
 		return nil
 	}
-	err := visit(root)
-	return result, err
+	if err := visit(root); err != nil {
+		return nil, err
+	}
+	if len(links) == 0 {
+		return result, nil
+	}
+	return discoverLinks(ctx, root, config, result, links, options.ReportSkippedLink)
 }

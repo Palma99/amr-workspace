@@ -15,6 +15,7 @@ type Entry struct {
 	Description string   `json:"description"`
 	Tags        []string `json:"tags"`
 	Local       bool     `json:"local"`
+	Linked      bool     `json:"linked"`
 	Excluded    bool     `json:"excluded"`
 	State       string   `json:"state,omitempty"`
 	Branch      string   `json:"branch,omitempty"`
@@ -46,7 +47,7 @@ func List(ctx context.Context, start string, options ListOptions) ([]Entry, erro
 		if excluded && !options.All {
 			continue
 		}
-		entry := Entry{Name: repo.Name, Path: repo.Path, Description: repo.Description, Tags: append([]string{}, repo.Tags...), Local: repo.Local, Excluded: excluded}
+		entry := Entry{Name: repo.Name, Path: repo.Path, Description: repo.Description, Tags: append([]string{}, repo.Tags...), Local: repo.Local, Linked: repo.Type == "symlink", Excluded: excluded}
 		if options.Status {
 			if excluded {
 				entry.State = "excluded"

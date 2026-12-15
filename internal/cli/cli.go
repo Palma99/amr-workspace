@@ -27,7 +27,7 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.SetVersionTemplate("amw {{.Version}}\n")
-	root.AddCommand(newListCommand(false), newListCommand(true), newDoctorCommand(), newEditCommand(), newRemoveCommand())
+	root.AddCommand(newBindCommand(), newUnbindCommand(), newListCommand(false), newListCommand(true), newDoctorCommand(), newEditCommand(), newRemoveCommand())
 	root.AddCommand(newUpgradeCommand(), newDocsCommand(), newCreateCommand(), newAddCommand(), newInitCommand(), newExcludeCommand(), newUpdateCommand(), newReorganizeCommand(), newCleanCommand(), newTagCommand(), newIntegrateCommand(), newSyncCommand(), newCloneCommand())
 	return root
 }

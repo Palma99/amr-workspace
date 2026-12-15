@@ -121,9 +121,16 @@ amw init
 amw init --recursive --with-descriptions
 ```
 
-New clones and links go under `repositories/`. Existing repositories discovered
-by `init` stay at their current paths. Links refer to the original working copy:
-editing files through them changes the original project.
+`amw add` places clones and personal links under `repositories/`. To adopt an
+existing folder of links, use `amw init --include-links`. AMW keeps the names
+and links in place. For new links with shareable origins, it registers a team
+project and keeps the target path in a local binding.
+
+After cloning the workspace with Git, you can run
+`amw bind api ~/workspaces/api` before the first sync to use your own checkout
+for a shared project. `amw unbind api` forgets the binding and keeps the link.
+Move the link aside before syncing to get a normal clone. Editing or updating
+through a link changes the original working tree.
 
 ## Edit descriptions and instructions
 
@@ -222,7 +229,7 @@ configuration, this README, `agents.custom.md`, `.gitignore`, and shared files u
 each project repository.
 
 `config.local.toml` and generated `AGENTS.md` are machine-local and ignored by Git.
-Links and repositories without a shareable remote URL are local too.
+Bindings, links created with `add --link` and projects without a shareable remote stay local.
 
 ```sh
 # After pulling team changes to the workspace:

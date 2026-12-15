@@ -146,6 +146,19 @@ func prepareGitExclude(root string, config Config) (*pendingFile, error) {
 		return nil, err
 	}
 	patterns := repositoryPatterns(config.Repositories, true)
+	// A pattern ending in "/" ignores directories but never a symlink.
+	// Keep personal link rules out of the team file, including for shared entries.
+	for _, repo := range config.Repositories {
+		clean := path.Clean(repo.Path)
+		if strings.HasPrefix(clean, "repositories/") {
+			continue
+		}
+		// unbind keeps the user's existing symlink. Continue ignoring it while present.
+		info, err := os.Lstat(filepath.Join(root, clean))
+		if repo.Type == "symlink" || (err == nil && info.Mode()&os.ModeSymlink != 0) {
+			patterns = append(patterns, "/"+gitignoreEscape(clean))
+		}
+	}
 	for _, excluded := range config.LocalExcludedRepositories {
 		patterns = append(patterns, "/"+gitignoreEscape(path.Clean(excluded))+"/")
 	}

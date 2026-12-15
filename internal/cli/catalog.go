@@ -42,6 +42,9 @@ func newListCommand(status bool) *cobra.Command {
 					if entry.Local {
 						scope = "local"
 					}
+					if entry.Linked {
+						scope += " (link)"
+					}
 					if entry.Excluded {
 						scope += " (excluded)"
 					}

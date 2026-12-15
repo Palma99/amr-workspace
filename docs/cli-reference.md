@@ -67,8 +67,9 @@ amw init --with-descriptions
 `init` registers repositories at their current paths without moving or modifying them.
 By default, it scans immediate subdirectories and the standard `repositories/`
 directory. `--recursive` searches deeper, stopping at each repository to avoid
-including its submodules. It also recognizes Git worktrees and ignores symbolic
-links, hidden directories, `node_modules/`, and `vendor/`.
+including its submodules. It recognizes Git worktrees. It skips symbolic links
+unless you pass `--include-links`. Hidden directories, `node_modules/`, and
+`vendor/` are always skipped.
 The scan covers working copies with `.git`, not bare repositories.
 
 The workspace name defaults to the directory name; use `--name` to choose another.
@@ -96,6 +97,71 @@ and does not prompt for input.
 If input ends before all prompts are answered, or the command is interrupted
 while entering descriptions, the configuration and index are left unchanged.
 
+## Local bindings
+
+Use this workflow when a folder already contains links to Git checkouts stored
+elsewhere. For example, `fsbo/backend` might point to `../workspaces/fsbo-api`.
+
+```sh
+cd fsbo
+amw init --include-links --with-descriptions
+amw list --json
+amw status
+```
+
+`--include-links` scans links at the same depth as directories. Combine it with
+`--recursive` for nested folders. AMW inspects only the target's Git root and
+never searches through a linked folder. It respects exclusions, skips links to
+ordinary files and directories, and reports broken, cyclic and duplicate links.
+A real checkout takes precedence over a newly discovered alias. Multiple new
+aliases of one checkout are considered in scan order. Existing personal
+registrations such as `add --link` stay personal.
+
+For a new link with a shareable origin, the shared entry contains the alias,
+relative path, sanitized URL, description and tags. The local binding stores
+the exact workspace-relative path and resolved target. Bindings use version 2
+of the local file. The shared catalog stays at version 1. An example generated
+by AMW follows.
+
+```toml
+version = 2
+
+[[bindings]]
+repository = "backend"
+target = "/Users/me/workspaces/fsbo-api"
+```
+
+Original links, including relative ones, stay untouched. `sync` restores a
+missing link from the saved absolute target. A broken or mismatched link is
+reported and left in place. `reorganize` skips bound entries. Disabled entries
+retain their bindings. Removing a shared registration drops its binding on the
+next save. The target directory stays intact.
+
+A teammate can use `amw clone` to get ordinary clones or explicitly select a
+local checkout before downloading projects.
+
+```sh
+git clone git@example.com:team/fsbo-workspace.git fsbo
+cd fsbo
+amw bind backend ~/workspaces/fsbo-api
+amw sync
+```
+
+`bind` accepts a registered name or exact path, and an absolute or relative
+checkout path. It creates a missing link or adopts a matching one. Check that
+you selected the right project. AMW checks the Git root and trusts your choice
+of checkout, including forks. Occupied paths and ambiguous names are rejected.
+
+Use `amw unbind backend` to forget the target. It keeps both the checkout and
+the link. Move the link aside before running `sync` to get a normal clone.
+While a link exists, edits and pulls affect the original checkout, including
+any other workspace using it. Branches and uncommitted changes are shared.
+
+Before committing the workspace, run `git init` if needed and `amw sync` to
+install local Git ignore rules. Check `git status` for previously tracked or
+skipped symlinks. Ignore rules only apply to untracked files. Keep links and
+`config.local.toml` out of the team repository.
+
 ## Inspect a workspace
 
 ```sh
@@ -110,7 +176,8 @@ amw doctor
 Both commands accept `--tag`, `--json` and `--all`. By default they show the
 active selection. `--all` includes disabled registrations without inspecting
 their working trees. JSON output is an array in catalog order, empty as `[]`.
-Entries have `name`, `path`, `description`, `tags`, `local` and `excluded`.
+Entries have `name`, `path`, `description`, `tags`, `local`, `linked` and `excluded`.
+A shared entry with a personal binding has `local: false` and `linked: true`.
 Status adds `state` (clean, dirty, missing, invalid or excluded), plus `branch`
 and a diagnostic `detail` when available. No remote access is needed.
 
@@ -128,7 +195,7 @@ at its root. If necessary, clone it with Git first. A generic `config.toml` in
 a child project does not shadow a parent workspace. `clean` requires a
 recognized workspace in the current directory.
 
-Unknown repository or document fields stop the command before any rewrite.
+Unknown repository, binding or document fields stop the command before any rewrite.
 Upgrade the CLI if a teammate has introduced a newer configuration format.
 
 `config.toml` contains the workspace name, configuration format version, and list
@@ -162,10 +229,11 @@ amw remove backend
 ```
 
 `edit --url` sets a shareable clone URL without changing an existing checkout's
-Git remote or the registration's local/shared scope. Links take their URL from
-the source repository. `remove` forgets the registration and keeps files and
+Git remote or the registration's local/shared scope. Personal links take their
+URL from the source repository. `remove` forgets the registration and keeps files and
 links in place. It adds no exclusion. A later `init` can rediscover directories.
-For a preserved link, repeat `amw add --link /path/to/project` with the same target.
+For a preserved link, repeat `amw init --include-links` for discovery, or use
+`amw add --link /path/to/project` for a personal link under `repositories/`.
 Removing a registration outside `repositories/` can make that path visible to Git.
 Review `git status` before staging workspace changes.
 
@@ -196,7 +264,7 @@ its root. The link uses the resolved absolute path, recorded as `target` with
 The URL is read from `origin`, if present.
 Editing files through the link changes the original project.
 
-`init` preserves links registered in the configuration, even when their targets
+By default `init` preserves links registered in the configuration, even when their targets
 are no longer available, without following other links during the scan. If you
 move the original project, unregister the old link with `amw remove`, move the
 obsolete symlink out of the way, then use `amw add --link` with the new path.
@@ -264,8 +332,9 @@ intact, and the workspace's Git repository also ignores excluded paths.
 Paths are literal: globs, absolute paths, and paths outside the workspace are not
 allowed. Repeating an exclusion does not add duplicates. `--remove` removes only
 the rule for that path; rules for parent directories remain active.
-Run `init` afterward to register the project again. For symbolic links, repeat
-`amw add --link` with the original target.
+Run `init` afterward to register the project again. For links discovered in
+place, use `amw init --include-links`. For personal links under `repositories/`,
+repeat `amw add --link` with the original target.
 
 ## Reorganize existing repositories
 
@@ -457,7 +526,7 @@ independent clone with its own history.
 | `.agents/`, `docs/`      | Yes    | Team skills, tools, and documentation                      |
 | `CLAUDE.md`, `GEMINI.md` | Yes    | Agent tool integrations                                   |
 | `.gitignore`            | Yes    | Excludes shared repositories and local files               |
-| `config.local.toml`     | No     | Personal repositories, links, and exact local exclusions    |
+| `config.local.toml`     | No     | Personal repositories, bindings and exact local exclusions    |
 
 For the person creating the workspace:
 
@@ -570,7 +639,8 @@ unrelated checkout aside before syncing the shared repository.
 
 ### Shared and local repositories
 
-A repository is shared when it has a URL that others can clone (SSH, HTTPS, or
+A new repository, including one discovered via `init --include-links`, is
+shared when it has a URL that others can clone (SSH, HTTPS, or
 `host:path`). The following are registered locally and included only in the generated local index:
 
 - Links created with `add --link`.

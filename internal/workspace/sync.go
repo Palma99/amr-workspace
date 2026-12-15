@@ -190,6 +190,14 @@ func syncRepositories(ctx context.Context, root string, repos []Repository, opti
 // A missing entry can be restored. An occupied but invalid path must never be replaced.
 func repositoryLocation(root string, repo Repository) (string, bool, error) {
 	dir := filepath.Join(root, repo.Path)
+	var expected string
+	if repo.Type == "symlink" {
+		target, err := resolveTarget(root, repo.Path, repo.Target)
+		if err != nil {
+			return "", false, fmt.Errorf("link target unavailable: %w", err)
+		}
+		expected = target
+	}
 	parent := root
 	for _, part := range strings.Split(filepath.Dir(filepath.Clean(repo.Path)), string(filepath.Separator)) {
 		if part == "." {
@@ -219,8 +227,7 @@ func repositoryLocation(root string, repo Repository) (string, bool, error) {
 		return "", true, fmt.Errorf("repository path unavailable: %w", err)
 	}
 	if repo.Type == "symlink" {
-		target, err := filepath.EvalSymlinks(repo.Target)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 || target != physical {
+		if info.Mode()&os.ModeSymlink == 0 || expected != physical {
 			return "", true, fmt.Errorf("expected link to %s", repo.Target)
 		}
 	}
